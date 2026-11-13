@@ -1209,7 +1209,7 @@ fun ChatHistorySelectorPanel(
     // 历史选择器面板（不再包含遮罩层，遮罩层已在外部处理）
     Box(
             modifier =
-                    Modifier.width(280.dp)
+                    Modifier.width(316.dp)
                             .fillMaxHeight()
                             .background(
                                     color =
@@ -1222,7 +1222,7 @@ fun ChatHistorySelectorPanel(
         val activeStreamingChatIds by actualViewModel.activeStreamingChatIds.collectAsState()
         // 直接使用ChatHistorySelector
         ChatHistorySelector(
-                modifier = Modifier.fillMaxSize().padding(top = 8.dp),
+                modifier = Modifier.fillMaxSize().padding(top = 4.dp),
                 onNewChat = { characterCardName, characterGroupId ->
                     actualViewModel.createNewChat(characterCardName, characterGroupId)
                     // 创建新对话后自动收起侧边框

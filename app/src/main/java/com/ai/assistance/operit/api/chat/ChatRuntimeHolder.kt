@@ -27,6 +27,10 @@ class ChatRuntimeHolder private constructor(context: Context) {
     val activeConversationCount: StateFlow<Int> = _activeConversationCount.asStateFlow()
     private val _currentSessionToolCount = MutableStateFlow(0)
     val currentSessionToolCount: StateFlow<Int> = _currentSessionToolCount.asStateFlow()
+    private val _activeProcessingState = MutableStateFlow<InputProcessingState>(InputProcessingState.Idle)
+    val activeProcessingState: StateFlow<InputProcessingState> = _activeProcessingState.asStateFlow()
+    private val _activeChatTitle = MutableStateFlow<String?>(null)
+    val activeChatTitle: StateFlow<String?> = _activeChatTitle.asStateFlow()
 
     init {
         ChatRuntimeSlot.values().forEach { slot ->
@@ -78,7 +82,90 @@ class ChatRuntimeHolder private constructor(context: Context) {
                 _currentSessionToolCount.value = count
             }
         }
+
+        runtimeScope.launch {
+            combine(
+                combine(
+                    mainCore.inputProcessingStateByChatId,
+                    mainCore.activeStreamingChatIds,
+                    mainCore.currentChatId,
+                    mainCore.chatHistories,
+                ) { states, activeIds, currentId, histories ->
+                    MainRuntimeSnapshot(states, activeIds, currentId, histories)
+                },
+                combine(
+                    floatingCore.inputProcessingStateByChatId,
+                    floatingCore.activeStreamingChatIds,
+                    floatingCore.currentChatId,
+                ) { states, activeIds, currentId ->
+                    FloatingRuntimeSnapshot(states, activeIds, currentId)
+                },
+            ) { main, floating ->
+                fun isChatBusy(
+                    chatId: String?,
+                    states: Map<String, InputProcessingState>,
+                    activeIds: Set<String>
+                ): Boolean {
+                    if (chatId == null) return false
+                    val state = states[chatId] ?: return false
+                    if (state is InputProcessingState.Summarizing) return true
+                    if (chatId !in activeIds) return false
+                    return state !is InputProcessingState.Idle &&
+                        state !is InputProcessingState.Completed &&
+                        state !is InputProcessingState.Error
+                }
+
+                val activeChatId =
+                    listOfNotNull(main.currentChatId, floating.currentChatId).firstOrNull { id ->
+                        isChatBusy(id, main.states, main.activeIds) ||
+                            isChatBusy(id, floating.states, floating.activeIds)
+                    }
+                        ?: main.activeIds.firstOrNull { isChatBusy(it, main.states, main.activeIds) }
+                        ?: floating.activeIds.firstOrNull { isChatBusy(it, floating.states, floating.activeIds) }
+                        ?: main.states.entries.firstOrNull { it.value is InputProcessingState.Summarizing }?.key
+                        ?: floating.states.entries.firstOrNull { it.value is InputProcessingState.Summarizing }?.key
+                        ?: main.activeIds.firstOrNull()
+                        ?: floating.activeIds.firstOrNull()
+
+                val state =
+                    if (activeChatId != null) {
+                        val mainState = main.states[activeChatId]
+                        val floatingState = floating.states[activeChatId]
+                        when {
+                            isChatBusy(activeChatId, main.states, main.activeIds) -> mainState!!
+                            isChatBusy(activeChatId, floating.states, floating.activeIds) -> floatingState!!
+                            activeChatId in main.activeIds || activeChatId in floating.activeIds ->
+                                InputProcessingState.Processing("")
+                            else -> InputProcessingState.Idle
+                        }
+                    } else {
+                        InputProcessingState.Idle
+                    }
+                val titleChatId = activeChatId ?: main.currentChatId ?: floating.currentChatId
+                val title =
+                    titleChatId?.let { id ->
+                        main.histories.firstOrNull { it.id == id }?.title
+                    }
+                state to title
+            }.collect { (state, title) ->
+                _activeProcessingState.value = state
+                _activeChatTitle.value = title
+            }
+        }
     }
+
+    private data class MainRuntimeSnapshot(
+        val states: Map<String, InputProcessingState>,
+        val activeIds: Set<String>,
+        val currentChatId: String?,
+        val histories: List<com.ai.assistance.operit.data.model.ChatHistory>,
+    )
+
+    private data class FloatingRuntimeSnapshot(
+        val states: Map<String, InputProcessingState>,
+        val activeIds: Set<String>,
+        val currentChatId: String?,
+    )
 
     private data class RuntimeHookObservation(
         val stateByChatId: Map<String, InputProcessingState>,

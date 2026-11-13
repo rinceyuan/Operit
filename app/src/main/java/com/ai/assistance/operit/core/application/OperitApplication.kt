@@ -37,6 +37,7 @@ import com.ai.assistance.operit.data.backup.RoomDatabaseBackupScheduler
 import com.ai.assistance.operit.data.db.AppDatabase
 import com.ai.assistance.operit.data.preferences.ExternalHttpApiPreferences
 import com.ai.assistance.operit.data.preferences.UserPreferencesManager
+import com.ai.assistance.operit.data.preferences.DisplayPreferencesManager
 import com.ai.assistance.operit.data.preferences.WakeWordPreferences
 import com.ai.assistance.operit.data.preferences.initAndroidPermissionPreferences
 import com.ai.assistance.operit.data.preferences.initUserPreferencesManager
@@ -499,10 +500,13 @@ class OperitApplication : Application(), ImageLoaderFactory, WorkConfiguration.P
             val alwaysListeningEnabled = runBlocking {
                 WakeWordPreferences(applicationContext).alwaysListeningEnabledFlow.first()
             }
+            val backgroundKeepAliveEnabled = runBlocking {
+                DisplayPreferencesManager.getInstance(applicationContext).enableBackgroundKeepAlive.first()
+            }
             val externalHttpEnabled = runBlocking {
                 ExternalHttpApiPreferences.getInstance(applicationContext).enabledFlow.first()
             }
-            if ((!alwaysListeningEnabled && !externalHttpEnabled) || AIForegroundService.isRunning.get()) {
+            if ((!alwaysListeningEnabled && !backgroundKeepAliveEnabled && !externalHttpEnabled) || AIForegroundService.isRunning.get()) {
                 return
             }
             val intent = Intent(this, AIForegroundService::class.java).apply {

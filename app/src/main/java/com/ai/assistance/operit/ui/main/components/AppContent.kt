@@ -12,6 +12,8 @@ import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
@@ -19,6 +21,8 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.union
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.ChevronLeft
@@ -188,16 +192,20 @@ fun AppContent(
     // Get AppBar content color settings
     val forceAppBarContentColor = themeSnapshot.forceAppBarContentColor
     val appBarContentColorMode = themeSnapshot.appBarContentColorMode
+    val useOpaqueCustomAppBar =
+            !toolbarTransparent && useCustomAppBarColor && customAppBarColor != null
 
     val appBarContentColor =
             if (forceAppBarContentColor) {
                 when (appBarContentColorMode) {
                     UserPreferencesManager.APP_BAR_CONTENT_COLOR_MODE_LIGHT -> Color.White
                     UserPreferencesManager.APP_BAR_CONTENT_COLOR_MODE_DARK -> Color.Black
-                    else -> MaterialTheme.colorScheme.onPrimary
+                    else -> if (useOpaqueCustomAppBar) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface
                 }
-            } else {
+            } else if (useOpaqueCustomAppBar) {
                 MaterialTheme.colorScheme.onPrimary
+            } else {
+                MaterialTheme.colorScheme.onSurface
             }
 
     // 获取聊天历史管理器
@@ -265,56 +273,68 @@ fun AppContent(
     ) {
         // 使用Scaffold来正确处理顶部栏和内容的布局
         // contentWindowInsets = WindowInsets(0) 让内容可以延伸到系统栏下方，使背景能够完全填充
+        val cutoutTopDp = WindowInsets.displayCutout.asPaddingValues().calculateTopPadding()
+        val statusBarTopDp = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+        val isAiChatDefaultTopBar = currentScreen is Screen.AiChat && titleContent == null
+        val topBarWindowInsets =
+            if (isAiChatDefaultTopBar) {
+                WindowInsets.statusBars
+            } else {
+                WindowInsets.statusBars.union(WindowInsets.displayCutout)
+            }
+        val topBarExpandedHeight =
+            if (isAiChatDefaultTopBar && statusBarTopDp < cutoutTopDp) {
+                maxOf(44.dp, cutoutTopDp + 2.dp)
+            } else {
+                44.dp
+            }
         Scaffold(
             contentWindowInsets = WindowInsets(0, 0, 0, 0),
             topBar = {
                 // 单一工具栏 - 使用小型化的设计
-                // 使用 windowInsets 参数让 TopAppBar 自己处理状态栏的 insets
+                // 在AI对话页（隐藏状态栏时），顶部栏两侧放置导航与操作按钮、避开正中前置摄像头挖孔，
+                // 完整会话标题放在挖孔正下方的第二行 ChatScreenHeader 中通栏突出显示。
                 TopAppBar(
-                    windowInsets = WindowInsets.statusBars,
+                    windowInsets = topBarWindowInsets,
+                    expandedHeight = topBarExpandedHeight,
                     title = {
                         if (titleContent != null) {
                             titleContent.content()
                         } else {
                             Row(verticalAlignment = Alignment.CenterVertically) {
-                                // 使用Screen的标题或导航项的标题
                                 Text(
                                     text =
                                     when {
-                                        // 如果是AI对话界面且有自定义标题，则优先显示
-                                        currentScreen is Screen.AiChat && !customChatTitle.isNullOrEmpty() ->
-                                            customChatTitle!!
-                                        // 优先使用Screen的标题
+                                        currentScreen is Screen.AiChat && !customChatTitle.isNullOrEmpty() && customChatTitle != "全能助手" ->
+                                            customChatTitle
+                                        currentScreen is Screen.AiChat ->
+                                            stringResource(id = R.string.app_name)
                                         currentScreen.getTitle().isNotBlank() ->
                                             currentScreen.getTitle()
-                                        // 回退到导航项的标题资源
                                         selectedItem?.titleResId != null &&
                                             selectedItem.titleResId != 0 ->
                                             stringResource(id = selectedItem.titleResId)
-                                        // 最后的默认值
-                                        else -> ""
+                                        else -> stringResource(id = R.string.app_name)
                                     },
+                                    modifier =
+                                        if (isAiChatDefaultTopBar && statusBarTopDp < cutoutTopDp) {
+                                            Modifier.widthIn(max = 104.dp)
+                                        } else {
+                                            Modifier
+                                        },
                                     fontWeight = FontWeight.SemiBold,
-                                    fontSize = 14.sp,
-                                    color = appBarContentColor
+                                    fontSize = 15.sp,
+                                    color = appBarContentColor,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
                                 )
-
-                                // 显示当前聊天标题（仅在AI对话页面)
-                                if (currentScreen is Screen.AiChat && currentChatTitle.isNotBlank()) {
-                                    Text(
-                                        text = "- $currentChatTitle",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = appBarContentColor.copy(alpha = 0.8f),
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                }
                             }
                         }
                     },
                     navigationIcon = {
                         // 导航按钮逻辑
                         IconButton(
+                            modifier = Modifier.padding(start = 2.dp).size(36.dp),
                             onClick = {
                                 if (canGoBack) {
                                     onGoBack()
@@ -344,18 +364,22 @@ fun AppContent(
                                         else stringResource(R.string.app_content_expand_sidebar)
                                     else -> stringResource(id = R.string.menu)
                                 },
+                                modifier = Modifier.size(20.dp),
                                 tint = appBarContentColor
                             )
                         }
                     },
-                    actions = actions,
+                    actions = {
+                        actions()
+                        Spacer(modifier = Modifier.size(width = 8.dp, height = 1.dp))
+                    },
                     colors =
                     TopAppBarDefaults.topAppBarColors(
                         containerColor =
-                        when {
-                            toolbarTransparent -> Color.Transparent
-                            useCustomAppBarColor && customAppBarColor != null -> Color(customAppBarColor)
-                            else -> MaterialTheme.colorScheme.primary
+                        if (useOpaqueCustomAppBar) {
+                            Color(customAppBarColor!!)
+                        } else {
+                            Color.Transparent
                         },
                         titleContentColor = appBarContentColor,
                         navigationIconContentColor = appBarContentColor,

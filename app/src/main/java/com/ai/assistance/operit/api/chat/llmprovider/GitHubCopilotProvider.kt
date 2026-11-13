@@ -129,7 +129,7 @@ internal class GitHubCopilotChatProvider(
     modelName = modelName,
     client = client,
     customHeaders = customHeaders,
-    providerType = ApiProviderType.OPENAI_GENERIC,
+    providerType = ApiProviderType.GITHUB_COPILOT,
     supportsVision = supportsVision,
     enableToolCall = enableToolCall,
     includeUsageInStream = true,
@@ -138,26 +138,26 @@ internal class GitHubCopilotChatProvider(
 )
 
 internal class GitHubCopilotResponsesProvider(
-    endpoint: String,
+    private val responsesEndpoint: String,
     apiKeyProvider: ApiKeyProvider,
-    modelName: String,
+    private val responsesModelName: String,
     client: OkHttpClient,
     customHeaders: Map<String, String>,
     supportsVision: Boolean,
     enableToolCall: Boolean,
-    thinkingConfigurations: String,
-    thinkingOptionId: String,
+    private val responsesThinkingConfigurations: String,
+    private val responsesThinkingOptionId: String,
 ) : OpenAIProvider(
-    apiEndpoint = endpoint,
+    apiEndpoint = responsesEndpoint,
     apiKeyProvider = apiKeyProvider,
-    modelName = modelName,
+    modelName = responsesModelName,
     client = client,
     customHeaders = customHeaders,
     providerType = ApiProviderType.OPENAI_RESPONSES_GENERIC,
     supportsVision = supportsVision,
     enableToolCall = enableToolCall,
-    thinkingConfigurations = thinkingConfigurations,
-    thinkingOptionId = thinkingOptionId,
+    thinkingConfigurations = responsesThinkingConfigurations,
+    thinkingOptionId = responsesThinkingOptionId,
 ) {
     override val useResponsesApi: Boolean = true
 
@@ -174,7 +174,7 @@ internal class GitHubCopilotResponsesProvider(
         val requestChatHistory =
             if (enableThinking) chatHistory
             else ChatUtils.stripOpenAiResponsesReasoningMetaTurns(chatHistory)
-        return createJsonRequestBody(
+        val baseJson =
             createRequestBodyInternal(
                 context = context,
                 chatHistory = requestChatHistory,
@@ -183,8 +183,59 @@ internal class GitHubCopilotResponsesProvider(
                 availableTools = availableTools,
                 preserveThinkInHistory = preserveThinkInHistory,
             )
+        val requestJson = JSONObject(baseJson)
+        applyGitHubCopilotResponsesThinking(
+            requestJson = requestJson,
+            modelName = responsesModelName,
+            apiEndpoint = responsesEndpoint,
+            thinkingConfigurations = responsesThinkingConfigurations,
+            enableThinking = enableThinking,
+            optionId = responsesThinkingOptionId,
         )
+        return createJsonRequestBody(requestJson.toString())
     }
+}
+
+internal fun applyGitHubCopilotResponsesThinking(
+    requestJson: JSONObject,
+    modelName: String,
+    apiEndpoint: String,
+    thinkingConfigurations: String,
+    enableThinking: Boolean,
+    optionId: String,
+) {
+    ThinkingConfigurationApplier.apply(
+        requestJson = requestJson,
+        providerTypeId = ApiProviderType.GITHUB_COPILOT.name,
+        modelName = modelName,
+        apiEndpoint = apiEndpoint,
+        thinkingConfigurations = thinkingConfigurations,
+        enableThinking = enableThinking,
+        optionId = optionId,
+    )
+    val rawEffort = requestJson.optString("reasoning_effort", "").trim()
+    requestJson.remove("reasoning_effort")
+    if (!enableThinking || rawEffort.isEmpty()) {
+        return
+    }
+    val reasoningObject = requestJson.optJSONObject("reasoning") ?: JSONObject()
+    if (reasoningObject.optString("effort", "").trim().isEmpty()) {
+        reasoningObject.put("effort", rawEffort)
+    }
+    if (reasoningObject.optString("summary", "").trim().isEmpty()) {
+        reasoningObject.put("summary", "auto")
+    }
+    requestJson.put("reasoning", reasoningObject)
+
+    val includeArray = requestJson.optJSONArray("include") ?: JSONArray()
+    val hasEncryptedContent =
+        (0 until includeArray.length()).any {
+            includeArray.optString(it, "") == "reasoning.encrypted_content"
+        }
+    if (!hasEncryptedContent) {
+        includeArray.put("reasoning.encrypted_content")
+    }
+    requestJson.put("include", includeArray)
 }
 
 /** GitHub Copilot 提供商：按模型协议委托给 Chat Completions 或 Responses 实现。 */

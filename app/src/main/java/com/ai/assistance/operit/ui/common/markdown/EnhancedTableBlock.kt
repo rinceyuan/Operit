@@ -10,18 +10,19 @@ import android.view.ViewConfiguration
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
@@ -30,6 +31,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.nativeCanvas
@@ -37,6 +39,7 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerInputChange
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFontFamilyResolver
 import androidx.compose.ui.platform.LocalView
@@ -46,6 +49,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.ai.assistance.operit.R
+import com.ai.assistance.operit.ui.main.screens.GestureStateHolder
 import com.ai.assistance.operit.ui.theme.LocalAiMarkdownTextLayoutSettings
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.isActive
@@ -101,7 +105,9 @@ fun EnhancedTableBlock(
 ) {
     val density = LocalDensity.current
     val hostView = LocalView.current
-    val touchSlop =
+    val horizontalLockSlopPx = remember(density) { with(density) { 4.dp.toPx() } }
+    val verticalCancelSlopPx = remember(density) { with(density) { 12.dp.toPx() } }
+    val tapSlopPx =
         remember(hostView) {
             ViewConfiguration.get(hostView.context).scaledTouchSlop.toFloat()
         }
@@ -129,8 +135,8 @@ fun EnhancedTableBlock(
     var lastDragEventTimeMs by remember { mutableStateOf(0L) }
     var flingJob by remember { mutableStateOf<Job?>(null) }
     val tableBlockDesc = stringResource(R.string.table_block)
-    val borderColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.5f)
-    val headerBackground = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f)
+    val borderColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.7f)
+    val headerBackground = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f)
     val primaryColor = MaterialTheme.colorScheme.primary
 
     BoxWithConstraints(
@@ -217,6 +223,12 @@ fun EnhancedTableBlock(
                 }
         }
 
+        DisposableEffect(Unit) {
+            onDispose {
+                GestureStateHolder.isChatScreenGestureConsumed = false
+            }
+        }
+
         SideEffect {
             if (scrollOffsetPx > maxScrollPx) {
                 scrollOffsetPx = maxScrollPx
@@ -225,192 +237,305 @@ fun EnhancedTableBlock(
             }
         }
 
+        val currentScrollOffsetPx by rememberUpdatedState(scrollOffsetPx)
+
         Canvas(
             modifier =
                 Modifier
                     .fillMaxWidth()
                     .padding(vertical = TABLE_OUTER_VERTICAL_PADDING)
                     .height(totalHeightDp)
-                    .pointerInput(maxScrollPx) {
-                        if (maxScrollPx <= 0f) return@pointerInput
-                        detectHorizontalDragGestures(
-                            onDragStart = {
-                                cancelFling()
-                                dragVelocityPxPerSec = 0f
-                                lastDragEventTimeMs = SystemClock.uptimeMillis()
-                            },
-                            onDragCancel = {
-                                dragVelocityPxPerSec = 0f
-                                lastDragEventTimeMs = 0L
-                            },
-                            onDragEnd = {
-                                startFling(dragVelocityPxPerSec)
-                                dragVelocityPxPerSec = 0f
-                                lastDragEventTimeMs = 0L
-                            },
-                        ) { _, dragAmount ->
-                            val nowMs = SystemClock.uptimeMillis()
-                            val deltaMs = (nowMs - lastDragEventTimeMs).coerceAtLeast(1L)
-                            val instantVelocity = (-dragAmount / deltaMs.toFloat()) * 1000f
-                            dragVelocityPxPerSec =
-                                if (dragVelocityPxPerSec == 0f) {
-                                    instantVelocity
-                                } else {
-                                    dragVelocityPxPerSec * 0.35f + instantVelocity * 0.65f
-                                }
-                            lastDragEventTimeMs = nowMs
-                            scrollOffsetPx = (scrollOffsetPx - dragAmount).coerceIn(0f, maxScrollPx)
-                        }
-                    }
-                    .pointerInput(renderLayout, onLinkClick, scrollOffsetPx, touchSlop) {
-                        if (onLinkClick == null) return@pointerInput
+                    .pointerInput(
+                        maxScrollPx,
+                        horizontalLockSlopPx,
+                        verticalCancelSlopPx,
+                        tapSlopPx,
+                        renderLayout,
+                        onLinkClick,
+                    ) {
+                        if (maxScrollPx <= 0f && onLinkClick == null) return@pointerInput
                         awaitEachGesture {
                             val down =
                                 awaitFirstDown(
                                     requireUnconsumed = false,
                                     pass = PointerEventPass.Initial,
                                 )
-                            val pointerId = down.id
-                            val downPosition = down.position
-                            var exceededTouchSlop = false
-                            var cancelled = false
+                            var activePointerId = down.id
+                            var gestureStartPosition = down.position
+                            var lastPointerPosition = down.position
+                            var hasLockedHorizontal = false
+                            var dragCancelled = false
+                            var exceededTapSlop = false
+                            var multiTouch = false
                             var releaseChange: PointerInputChange? = null
+                            val velocityTracker =
+                                VelocityTracker().apply {
+                                    addPosition(down.uptimeMillis, down.position)
+                                }
 
-                            while (true) {
-                                val event = awaitPointerEvent(PointerEventPass.Final)
-                                if (event.changes.any { it.id != pointerId && it.pressed }) {
-                                    cancelled = true
+                            if (maxScrollPx > 0f) {
+                                cancelFling()
+                                hostView.parent?.requestDisallowInterceptTouchEvent(true)
+                                GestureStateHolder.isChatScreenGestureConsumed = true
+                            }
+
+                            try {
+                                while (true) {
+                                    val event = awaitPointerEvent(PointerEventPass.Initial)
+                                    if (event.changes.count { it.pressed } > 1) {
+                                        multiTouch = true
+                                    }
+                                    val activeChange =
+                                        event.changes.firstOrNull { it.id == activePointerId }
+                                            ?: event.changes.firstOrNull { it.pressed }
+                                            ?: event.changes.firstOrNull()
+                                            ?: break
+
+                                    if (activeChange.id != activePointerId) {
+                                        activePointerId = activeChange.id
+                                        gestureStartPosition = activeChange.position
+                                        lastPointerPosition = activeChange.position
+                                    }
+
+                                    velocityTracker.addPosition(
+                                        activeChange.uptimeMillis,
+                                        activeChange.position,
+                                    )
+
+                                    if ((activeChange.position - down.position).getDistance() > tapSlopPx) {
+                                        exceededTapSlop = true
+                                    }
+
+                                    if (!activeChange.pressed) {
+                                        releaseChange = activeChange
+                                        if (hasLockedHorizontal) {
+                                            activeChange.consume()
+                                        }
+                                        break
+                                    }
+
+                                    val delta = activeChange.position - lastPointerPosition
+                                    if (maxScrollPx > 0f && !hasLockedHorizontal) {
+                                        val totalDelta = activeChange.position - gestureStartPosition
+                                        val absX = abs(totalDelta.x)
+                                        val absY = abs(totalDelta.y)
+                                        if (absX > horizontalLockSlopPx && absX >= absY * 0.65f) {
+                                            hasLockedHorizontal = true
+                                            hostView.parent?.requestDisallowInterceptTouchEvent(true)
+                                            GestureStateHolder.isChatScreenGestureConsumed = true
+                                            dragVelocityPxPerSec = 0f
+                                            lastDragEventTimeMs = SystemClock.uptimeMillis()
+                                        } else if (absY > verticalCancelSlopPx && absY > absX * 1.35f) {
+                                            dragCancelled = true
+                                            hostView.parent?.requestDisallowInterceptTouchEvent(false)
+                                            GestureStateHolder.isChatScreenGestureConsumed = false
+                                            break
+                                        } else if (absX > absY && delta.x != 0f) {
+                                            // Pre-consume horizontal micro-moves so parent drawer/scroll cannot steal slop
+                                            scrollOffsetPx =
+                                                (scrollOffsetPx - delta.x).coerceIn(0f, maxScrollPx)
+                                            activeChange.consume()
+                                        }
+                                    }
+
+                                    if (hasLockedHorizontal && delta.x != 0f) {
+                                        val nowMs = SystemClock.uptimeMillis()
+                                        val deltaMs = (nowMs - lastDragEventTimeMs).coerceAtLeast(1L)
+                                        val instantVelocity =
+                                            (-delta.x / deltaMs.toFloat()) * 1000f
+                                        dragVelocityPxPerSec =
+                                            if (dragVelocityPxPerSec == 0f) {
+                                                instantVelocity
+                                            } else {
+                                                dragVelocityPxPerSec * 0.35f +
+                                                    instantVelocity * 0.65f
+                                            }
+                                        lastDragEventTimeMs = nowMs
+                                        scrollOffsetPx =
+                                            (scrollOffsetPx - delta.x).coerceIn(0f, maxScrollPx)
+                                    }
+
+                                    lastPointerPosition = activeChange.position
+                                    if (hasLockedHorizontal) {
+                                        activeChange.consume()
+                                    }
                                 }
-                                val change = event.changes.firstOrNull { it.id == pointerId }
-                                if (change == null) {
-                                    cancelled = true
-                                    break
+                            } finally {
+                                hostView.parent?.requestDisallowInterceptTouchEvent(false)
+                                GestureStateHolder.isChatScreenGestureConsumed = false
+                                if (hasLockedHorizontal && !dragCancelled) {
+                                    val trackedVelocity = -velocityTracker.calculateVelocity().x
+                                    val flingVelocity =
+                                        if (abs(trackedVelocity) > abs(dragVelocityPxPerSec)) {
+                                            trackedVelocity
+                                        } else {
+                                            dragVelocityPxPerSec
+                                        }
+                                    startFling(flingVelocity)
                                 }
-                                if ((change.position - downPosition).getDistance() > touchSlop) {
-                                    exceededTouchSlop = true
-                                }
-                                if (change.isConsumed && change.pressed) {
-                                    cancelled = true
-                                }
-                                if (!change.pressed) {
-                                    releaseChange = change
-                                    break
-                                }
+                                dragVelocityPxPerSec = 0f
+                                lastDragEventTimeMs = 0L
                             }
 
                             val up = releaseChange
-                            if (cancelled || exceededTouchSlop || up == null) {
-                                return@awaitEachGesture
-                            }
-                            val upPosition = up.position
-
-                            var clickedLink = false
-                            var cellY = 0f
-                            outer@ for (rowIndex in renderLayout.cells.indices) {
-                                var cellX = 0f
-                                for (colIndex in renderLayout.cells[rowIndex].indices) {
-                                    val screenX = cellX - scrollOffsetPx
-                                    val cellWidth = renderLayout.columnWidthsPx[colIndex].toFloat()
-                                    val cellHeight = renderLayout.rowHeightsPx[rowIndex].toFloat()
-                                    if (
-                                        upPosition.x >= screenX &&
-                                        upPosition.x <= screenX + cellWidth &&
-                                        upPosition.y >= cellY &&
-                                        upPosition.y <= cellY + cellHeight
-                                    ) {
-                                        val cell = renderLayout.cells[rowIndex][colIndex]
-                                        val text = cell.layout.text
-                                        if (text is Spanned) {
-                                            val relativeX =
-                                                upPosition.x - screenX - cellHorizontalPaddingPx
-                                            val relativeY =
-                                                upPosition.y - cellY - cellVerticalPaddingPx
-                                            if (
-                                                relativeX >= 0f &&
-                                                relativeX <= cell.layout.width.toFloat() &&
-                                                relativeY >= 0f &&
-                                                relativeY < cell.layout.height.toFloat()
-                                            ) {
-                                                val line =
-                                                    cell.layout.getLineForVertical(relativeY.toInt())
-                                                val offset =
-                                                    cell.layout.getOffsetForHorizontal(line, relativeX)
-                                                val spans =
-                                                    text.getSpans(offset, offset, URLSpan::class.java)
-                                                spans.firstOrNull()?.let { span ->
-                                                    onLinkClick(span.url)
-                                                    clickedLink = true
+                            if (
+                                onLinkClick != null &&
+                                    !hasLockedHorizontal &&
+                                    !dragCancelled &&
+                                    !exceededTapSlop &&
+                                    !multiTouch &&
+                                    up != null
+                            ) {
+                                val upPosition = up.position
+                                val offsetSnapshot = currentScrollOffsetPx
+                                var clickedLink = false
+                                var cellY = 0f
+                                outer@ for (rowIndex in renderLayout.cells.indices) {
+                                    var cellX = 0f
+                                    for (colIndex in renderLayout.cells[rowIndex].indices) {
+                                        val screenX = cellX - offsetSnapshot
+                                        val cellWidth =
+                                            renderLayout.columnWidthsPx[colIndex].toFloat()
+                                        val cellHeight =
+                                            renderLayout.rowHeightsPx[rowIndex].toFloat()
+                                        if (
+                                            upPosition.x >= screenX &&
+                                                upPosition.x <= screenX + cellWidth &&
+                                                upPosition.y >= cellY &&
+                                                upPosition.y <= cellY + cellHeight
+                                        ) {
+                                            val cell = renderLayout.cells[rowIndex][colIndex]
+                                            val text = cell.layout.text
+                                            if (text is Spanned) {
+                                                val relativeX =
+                                                    upPosition.x - screenX - cellHorizontalPaddingPx
+                                                val relativeY =
+                                                    upPosition.y - cellY - cellVerticalPaddingPx
+                                                if (
+                                                    relativeX >= 0f &&
+                                                        relativeX <= cell.layout.width.toFloat() &&
+                                                        relativeY >= 0f &&
+                                                        relativeY < cell.layout.height.toFloat()
+                                                ) {
+                                                    val line =
+                                                        cell.layout.getLineForVertical(
+                                                            relativeY.toInt()
+                                                        )
+                                                    val offset =
+                                                        cell.layout.getOffsetForHorizontal(
+                                                            line,
+                                                            relativeX,
+                                                        )
+                                                    val spans =
+                                                        text.getSpans(
+                                                            offset,
+                                                            offset,
+                                                            URLSpan::class.java,
+                                                        )
+                                                    spans.firstOrNull()?.let { span ->
+                                                        onLinkClick(span.url)
+                                                        clickedLink = true
+                                                    }
                                                 }
                                             }
+                                            break@outer
                                         }
-                                        break@outer
+                                        cellX += cellWidth
                                     }
-                                    cellX += cellWidth
+                                    cellY += renderLayout.rowHeightsPx[rowIndex]
                                 }
-                                cellY += renderLayout.rowHeightsPx[rowIndex]
-                            }
-                            if (clickedLink) {
-                                up.consume()
+                                if (clickedLink) {
+                                    up.consume()
+                                }
                             }
                         }
                     }
         ) {
-            translate(left = -scrollOffsetPx, top = 0f) {
-                drawRoundRect(
-                    color = borderColor,
-                    size = Size(renderLayout.totalWidthPx.toFloat(), renderLayout.totalHeightPx.toFloat()),
-                    cornerRadius = androidx.compose.ui.geometry.CornerRadius(cornerRadiusPx, cornerRadiusPx),
-                    style = Stroke(width = outerBorderWidthPx)
-                )
+            clipRect {
+                translate(left = -scrollOffsetPx, top = 0f) {
+                    drawRoundRect(
+                        color = borderColor,
+                        size = Size(renderLayout.totalWidthPx.toFloat(), renderLayout.totalHeightPx.toFloat()),
+                        cornerRadius = androidx.compose.ui.geometry.CornerRadius(cornerRadiusPx, cornerRadiusPx),
+                        style = Stroke(width = outerBorderWidthPx)
+                    )
 
-                var currentY = 0f
-                renderLayout.rowHeightsPx.forEachIndexed { rowIndex, rowHeightPx ->
-                    var currentX = 0f
-                    renderLayout.columnWidthsPx.forEachIndexed { colIndex, colWidthPx ->
-                        val cell = renderLayout.cells[rowIndex][colIndex]
+                    var currentY = 0f
+                    renderLayout.rowHeightsPx.forEachIndexed { rowIndex, rowHeightPx ->
+                        var currentX = 0f
+                        renderLayout.columnWidthsPx.forEachIndexed { colIndex, colWidthPx ->
+                            val cell = renderLayout.cells[rowIndex][colIndex]
 
-                        if (cell.isHeader) {
-                            drawRect(
-                                color = headerBackground,
-                                topLeft = Offset(currentX, currentY),
-                                size = Size(colWidthPx.toFloat(), rowHeightPx.toFloat())
-                            )
+                            if (cell.isHeader) {
+                                drawRect(
+                                    color = headerBackground,
+                                    topLeft = Offset(currentX, currentY),
+                                    size = Size(colWidthPx.toFloat(), rowHeightPx.toFloat())
+                                )
+                            }
+
+                            if (rowIndex > 0) {
+                                drawLine(
+                                    color = borderColor,
+                                    start = Offset(currentX, currentY),
+                                    end = Offset(currentX + colWidthPx, currentY),
+                                    strokeWidth = gridLineWidthPx,
+                                    cap = StrokeCap.Square
+                                )
+                            }
+
+                            if (colIndex > 0) {
+                                drawLine(
+                                    color = borderColor,
+                                    start = Offset(currentX, currentY),
+                                    end = Offset(currentX, currentY + rowHeightPx),
+                                    strokeWidth = gridLineWidthPx,
+                                    cap = StrokeCap.Square
+                                )
+                            }
+
+                            drawIntoCanvas { canvas ->
+                                canvas.nativeCanvas.save()
+                                canvas.nativeCanvas.translate(
+                                    currentX + cellHorizontalPaddingPx,
+                                    currentY + cellVerticalPaddingPx
+                                )
+                                drawInlineCodeBackgrounds(cell.layout, canvas.nativeCanvas)
+                                cell.layout.draw(canvas.nativeCanvas)
+                                canvas.nativeCanvas.restore()
+                            }
+
+                            currentX += colWidthPx
                         }
-
-                        if (rowIndex > 0) {
-                            drawLine(
-                                color = borderColor,
-                                start = Offset(currentX, currentY),
-                                end = Offset(currentX + colWidthPx, currentY),
-                                strokeWidth = gridLineWidthPx,
-                                cap = StrokeCap.Square
-                            )
-                        }
-
-                        if (colIndex > 0) {
-                            drawLine(
-                                color = borderColor,
-                                start = Offset(currentX, currentY),
-                                end = Offset(currentX, currentY + rowHeightPx),
-                                strokeWidth = gridLineWidthPx,
-                                cap = StrokeCap.Square
-                            )
-                        }
-
-                        drawIntoCanvas { canvas ->
-                            canvas.nativeCanvas.save()
-                            canvas.nativeCanvas.translate(
-                                currentX + cellHorizontalPaddingPx,
-                                currentY + cellVerticalPaddingPx
-                            )
-                            drawInlineCodeBackgrounds(cell.layout, canvas.nativeCanvas)
-                            cell.layout.draw(canvas.nativeCanvas)
-                            canvas.nativeCanvas.restore()
-                        }
-
-                        currentX += colWidthPx
+                        currentY += rowHeightPx
                     }
-                    currentY += rowHeightPx
+                }
+
+                if (maxScrollPx > 0f && size.width > 16f) {
+                    val trackPadding = 6.dp.toPx()
+                    val trackWidth = (size.width - trackPadding * 2f).coerceAtLeast(0f)
+                    if (trackWidth > 16f) {
+                        val visibleRatio =
+                            (availableWidthPx.toFloat() / renderLayout.totalWidthPx.toFloat())
+                                .coerceIn(0.12f, 1f)
+                        val thumbWidth = (trackWidth * visibleRatio).coerceAtLeast(24.dp.toPx())
+                        val scrollProgress = (scrollOffsetPx / maxScrollPx).coerceIn(0f, 1f)
+                        val thumbX = trackPadding + (trackWidth - thumbWidth) * scrollProgress
+                        val barHeight = 3.dp.toPx()
+                        val barY = size.height - barHeight - 2.dp.toPx()
+                        drawRoundRect(
+                            color = borderColor.copy(alpha = 0.25f),
+                            topLeft = Offset(trackPadding, barY),
+                            size = Size(trackWidth, barHeight),
+                            cornerRadius = androidx.compose.ui.geometry.CornerRadius(barHeight / 2f, barHeight / 2f),
+                        )
+                        drawRoundRect(
+                            color = primaryColor.copy(alpha = 0.65f),
+                            topLeft = Offset(thumbX, barY),
+                            size = Size(thumbWidth, barHeight),
+                            cornerRadius = androidx.compose.ui.geometry.CornerRadius(barHeight / 2f, barHeight / 2f),
+                        )
+                    }
                 }
             }
         }

@@ -1642,22 +1642,23 @@ private fun AgentModelSelectorPopup(
                             onInfoClick = { title, description -> infoPopupContent = title to description },
                         )
                     }
+                    val normalLengthText =
+                        if (baseContextLengthInK % 1f == 0f) {
+                            baseContextLengthInK.toInt().toString()
+                        } else {
+                            String.format("%.1f", baseContextLengthInK)
+                        }
+                    val maxLengthText =
+                        if (maxContextLengthInK % 1f == 0f) {
+                            maxContextLengthInK.toInt().toString()
+                        } else {
+                            String.format("%.1f", maxContextLengthInK)
+                        }
                     AgentMaxContextSettingItem(
                         enableMaxContextMode = enableMaxContextMode,
+                        contextRangeLabel = "${normalLengthText}k → ${maxLengthText}k",
                         onToggleEnableMaxContextMode = onToggleEnableMaxContextMode,
                         onInfoClick = {
-                            val normalLengthText =
-                                if (baseContextLengthInK % 1f == 0f) {
-                                    baseContextLengthInK.toInt().toString()
-                                } else {
-                                    String.format("%.1f", baseContextLengthInK)
-                                }
-                            val maxLengthText =
-                                if (maxContextLengthInK % 1f == 0f) {
-                                    maxContextLengthInK.toInt().toString()
-                                } else {
-                                    String.format("%.1f", maxContextLengthInK)
-                                }
                             infoPopupContent =
                                 context.getString(R.string.max_mode_title) to
                                     context.getString(
@@ -1711,8 +1712,16 @@ private fun AgentThinkingSettingsItem(
     onThinkingQualityInfoClick: () -> Unit,
     onToggleInfoClick: (String, String) -> Unit,
 ) {
+    val selectedThinkingOptionLabel =
+        thinkingQualityMapping
+            ?.takeIf { it.control == ThinkingQualityControl.LEVELS }
+            ?.let { mapping ->
+                (mapping.optionFor(thinkingOptionId) ?: mapping.options.firstOrNull())?.displayLabel
+            }
     val thinkingTypeText =
         when {
+            enableThinkingMode && !selectedThinkingOptionLabel.isNullOrBlank() ->
+                "${stringResource(R.string.thinking_type_mode)} · $selectedThinkingOptionLabel"
             enableThinkingMode -> stringResource(R.string.thinking_type_mode)
             else -> stringResource(R.string.thinking_type_off)
         }
@@ -1888,6 +1897,7 @@ private fun AgentThinkingSubSettingItem(
 @Composable
 private fun AgentMaxContextSettingItem(
     enableMaxContextMode: Boolean,
+    contextRangeLabel: String,
     onToggleEnableMaxContextMode: () -> Unit,
     onInfoClick: () -> Unit,
 ) {
@@ -1925,7 +1935,7 @@ private fun AgentMaxContextSettingItem(
         }
         Spacer(modifier = Modifier.width(8.dp))
         Text(
-            text = stringResource(R.string.max_mode_title),
+            text = "${stringResource(R.string.max_mode_title)} ($contextRangeLabel)",
             fontSize = 13.sp,
             color = MaterialTheme.colorScheme.onSurface,
             maxLines = 2,

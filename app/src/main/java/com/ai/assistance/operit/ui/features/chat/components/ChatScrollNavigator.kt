@@ -1,5 +1,6 @@
 package com.ai.assistance.operit.ui.features.chat.components
 
+import android.content.res.Configuration
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -56,9 +57,11 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
@@ -202,17 +205,12 @@ internal fun ChatScrollNavigator(
         enter = fadeIn(animationSpec = tween(180)) + slideInHorizontally(initialOffsetX = { it / 2 }),
         exit = fadeOut(animationSpec = tween(120)) + slideOutHorizontally(targetOffsetX = { it / 2 }),
     ) {
-        val bubbleColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.58f)
-        val anchorLineColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)
-        val anchorDotColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.92f)
-        val navigatorBorderColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.12f)
-        val navigatorShape =
-            RoundedCornerShape(
-                topStart = 14.dp,
-                bottomStart = 14.dp,
-                topEnd = 10.dp,
-                bottomEnd = 10.dp,
-            )
+        val bubbleColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.55f)
+        val anchorLineColor = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.45f)
+        val anchorActiveLineColor = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.92f)
+        val anchorDotColor = MaterialTheme.colorScheme.onPrimary
+        val navigatorBorderColor = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.36f)
+        val navigatorShape = RoundedCornerShape(10.dp)
         val progressTotalCount =
             locatorEntries.size.takeIf { it > 0 } ?: chatHistory.size
         val progressIndex =
@@ -223,65 +221,56 @@ internal fun ChatScrollNavigator(
             } else {
                 (progressIndex.toFloat() / (progressTotalCount - 1).toFloat()).coerceIn(0f, 1f)
             }
+        val isLandscape =
+            LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
+        val barHeight = if (isLandscape) 96.dp else 224.dp
+        val barVerticalPadding = if (isLandscape) 8.dp else 12.dp
 
-        Row(
+        Box(
             modifier =
-                Modifier.clickable {
-                    showLocatorDialog = true
-                    showNavigatorChip = false
-                    userScrollSessionActive = false
-                },
-            verticalAlignment = Alignment.CenterVertically,
+                Modifier
+                    .clip(navigatorShape)
+                    .background(bubbleColor)
+                    .border(1.dp, navigatorBorderColor, navigatorShape)
+                    .clickable {
+                        showLocatorDialog = true
+                        showNavigatorChip = false
+                        userScrollSessionActive = false
+                    },
         ) {
             Box(
                 modifier =
                     Modifier
-                        .clip(navigatorShape)
-                        .background(bubbleColor)
-                        .border(1.dp, navigatorBorderColor, navigatorShape),
+                        .width(18.dp)
+                        .height(barHeight)
+                        .padding(vertical = barVerticalPadding),
+                contentAlignment = Alignment.Center,
             ) {
-                Box(
-                    modifier =
-                        Modifier
-                            .width(20.dp)
-                            .height(58.dp)
-                            .padding(vertical = 8.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Canvas(modifier = Modifier.size(width = 8.dp, height = 34.dp)) {
-                        val centerX = size.width / 2f
-                        val topY = 2.dp.toPx()
-                        val bottomY = size.height - 2.dp.toPx()
-                        val dotCenterY = topY + (bottomY - topY) * progress
+                Canvas(modifier = Modifier.width(8.dp).fillMaxHeight()) {
+                    val centerX = size.width / 2f
+                    val topY = 3.dp.toPx()
+                    val bottomY = size.height - 3.dp.toPx()
+                    val dotCenterY = topY + (bottomY - topY) * progress
+                    drawLine(
+                        color = anchorLineColor,
+                        start = Offset(centerX, topY),
+                        end = Offset(centerX, bottomY),
+                        strokeWidth = 2.dp.toPx(),
+                    )
+                    if (dotCenterY > topY) {
                         drawLine(
-                            color = anchorLineColor,
+                            color = anchorActiveLineColor,
                             start = Offset(centerX, topY),
-                            end = Offset(centerX, bottomY),
-                            strokeWidth = 1.5.dp.toPx(),
-                        )
-                        drawCircle(
-                            color = anchorDotColor,
-                            radius = 3.dp.toPx(),
-                            center = Offset(centerX, dotCenterY),
+                            end = Offset(centerX, dotCenterY),
+                            strokeWidth = 2.dp.toPx(),
                         )
                     }
+                    drawCircle(
+                        color = anchorDotColor,
+                        radius = 3.8.dp.toPx(),
+                        center = Offset(centerX, dotCenterY),
+                    )
                 }
-            }
-
-            Canvas(
-                modifier =
-                    Modifier
-                        .offset(x = (-1).dp)
-                        .size(width = 9.dp, height = 18.dp),
-            ) {
-                val arrowPath =
-                    Path().apply {
-                        moveTo(0f, 0f)
-                        lineTo(size.width, size.height / 2f)
-                        lineTo(0f, size.height)
-                        close()
-                    }
-                drawPath(path = arrowPath, color = bubbleColor)
             }
         }
     }
@@ -316,6 +305,7 @@ internal fun ChatScrollNavigator(
     scrollState: ScrollState,
     messageAnchors: Map<Long, ChatScrollMessageAnchor>,
     viewportHeightPx: Int,
+    availableHeight: Dp = Dp.Unspecified,
     autoScrollToBottom: Boolean,
     hasNewerDisplayHistory: Boolean = false,
     loadLocatorEntries: (suspend (String, String) -> List<ChatMessageLocatorPreview>)? = null,
@@ -456,17 +446,12 @@ internal fun ChatScrollNavigator(
         enter = fadeIn(animationSpec = tween(180)) + slideInHorizontally(initialOffsetX = { it / 2 }),
         exit = fadeOut(animationSpec = tween(120)) + slideOutHorizontally(targetOffsetX = { it / 2 }),
     ) {
-        val bubbleColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.58f)
-        val anchorLineColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)
-        val anchorDotColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.92f)
-        val navigatorBorderColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.12f)
-        val navigatorShape =
-            RoundedCornerShape(
-                topStart = 14.dp,
-                bottomStart = 14.dp,
-                topEnd = 10.dp,
-                bottomEnd = 10.dp,
-            )
+        val bubbleColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.55f)
+        val anchorLineColor = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.45f)
+        val anchorActiveLineColor = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.92f)
+        val anchorDotColor = MaterialTheme.colorScheme.onPrimary
+        val navigatorBorderColor = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.36f)
+        val navigatorShape = RoundedCornerShape(10.dp)
         val progressTotalCount =
             locatorEntries.size.takeIf { it > 0 } ?: chatHistory.size
         val progressIndex =
@@ -478,77 +463,76 @@ internal fun ChatScrollNavigator(
                 (progressIndex.toFloat() / (progressTotalCount - 1).toFloat()).coerceIn(0f, 1f)
             }
 
-        Box(modifier = Modifier.size(width = 34.dp, height = 114.dp)) {
-            Row(
+        val isLandscape =
+            LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
+        val maxBarHeight = if (isLandscape) 96.dp else 224.dp
+        val minBarHeight = if (isLandscape) 64.dp else 96.dp
+        val barHeight =
+            if (availableHeight != Dp.Unspecified && availableHeight > 0.dp) {
+                (availableHeight - 48.dp).coerceIn(minBarHeight, maxBarHeight)
+            } else {
+                maxBarHeight
+            }
+        val barVerticalPadding = if (isLandscape) 8.dp else 12.dp
+        val buttonSize = if (isLandscape) 24.dp else 26.dp
+        val buttonGap = if (isLandscape) 6.dp else 8.dp
+
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(buttonGap),
+        ) {
+            Box(
                 modifier =
                     Modifier
-                        .align(Alignment.CenterStart)
-                        .offset(x = 4.5.dp)
+                        .clip(navigatorShape)
+                        .background(bubbleColor)
+                        .border(1.dp, navigatorBorderColor, navigatorShape)
                         .clickable {
                             showLocatorDialog = true
                             showNavigatorChip = false
                             userScrollSessionActive = false
                         },
-                verticalAlignment = Alignment.CenterVertically,
             ) {
                 Box(
                     modifier =
                         Modifier
-                            .clip(navigatorShape)
-                            .background(bubbleColor)
-                            .border(1.dp, navigatorBorderColor, navigatorShape),
+                            .width(18.dp)
+                            .height(barHeight)
+                            .padding(vertical = barVerticalPadding),
+                    contentAlignment = Alignment.Center,
                 ) {
-                    Box(
-                        modifier =
-                            Modifier
-                                .width(20.dp)
-                                .height(58.dp)
-                                .padding(vertical = 8.dp),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Canvas(modifier = Modifier.size(width = 8.dp, height = 34.dp)) {
-                            val centerX = size.width / 2f
-                            val topY = 2.dp.toPx()
-                            val bottomY = size.height - 2.dp.toPx()
-                            val dotCenterY = topY + (bottomY - topY) * progress
+                    Canvas(modifier = Modifier.width(8.dp).fillMaxHeight()) {
+                        val centerX = size.width / 2f
+                        val topY = 3.dp.toPx()
+                        val bottomY = size.height - 3.dp.toPx()
+                        val dotCenterY = topY + (bottomY - topY) * progress
+                        drawLine(
+                            color = anchorLineColor,
+                            start = Offset(centerX, topY),
+                            end = Offset(centerX, bottomY),
+                            strokeWidth = 2.dp.toPx(),
+                        )
+                        if (dotCenterY > topY) {
                             drawLine(
-                                color = anchorLineColor,
+                                color = anchorActiveLineColor,
                                 start = Offset(centerX, topY),
-                                end = Offset(centerX, bottomY),
-                                strokeWidth = 1.5.dp.toPx(),
-                            )
-                            drawCircle(
-                                color = anchorDotColor,
-                                radius = 3.dp.toPx(),
-                                center = Offset(centerX, dotCenterY),
+                                end = Offset(centerX, dotCenterY),
+                                strokeWidth = 2.dp.toPx(),
                             )
                         }
+                        drawCircle(
+                            color = anchorDotColor,
+                            radius = 3.8.dp.toPx(),
+                            center = Offset(centerX, dotCenterY),
+                        )
                     }
-                }
-
-                Canvas(
-                    modifier =
-                        Modifier
-                            .offset(x = (-1).dp)
-                            .size(width = 9.dp, height = 18.dp),
-                ) {
-                    val arrowPath =
-                        Path().apply {
-                            moveTo(0f, 0f)
-                            lineTo(size.width, size.height / 2f)
-                            lineTo(0f, size.height)
-                            close()
-                        }
-                    drawPath(path = arrowPath, color = bubbleColor)
                 }
             }
 
             Box(
                 modifier =
                     Modifier
-                        .size(24.dp)
-                        .align(Alignment.TopStart)
-                        .offset(x = 2.5.dp, y = 90.dp)
+                        .size(buttonSize)
                         .clip(CircleShape)
                         .background(bubbleColor)
                         .border(1.dp, navigatorBorderColor, CircleShape)
@@ -561,18 +545,14 @@ internal fun ChatScrollNavigator(
                             }
                             currentOnAutoScrollToBottomChange?.invoke(true)
                         },
+                contentAlignment = Alignment.Center,
             ) {
-                Box(
-                    modifier = Modifier.fillMaxWidth().fillMaxHeight(),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.KeyboardArrowDown,
-                        contentDescription = stringResource(R.string.history_scroll_to_bottom),
-                        tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.92f),
-                        modifier = Modifier.size(16.dp),
-                    )
-                }
+                Icon(
+                    imageVector = Icons.Default.KeyboardArrowDown,
+                    contentDescription = stringResource(R.string.history_scroll_to_bottom),
+                    tint = anchorDotColor,
+                    modifier = Modifier.size(17.dp),
+                )
             }
         }
     }

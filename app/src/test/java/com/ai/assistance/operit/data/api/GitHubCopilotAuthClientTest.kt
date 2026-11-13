@@ -41,12 +41,16 @@ class GitHubCopilotAuthClientTest {
                "policy":{"state":"unconfigured"},"capabilities":{"type":"chat"}},
               {"id":"claude","name":"Claude","vendor":"Anthropic","is_chat_default":true,
                "model_picker_enabled":true,"policy":{"state":"enabled"},
-               "capabilities":{"type":"chat","supports":{"tool_calls":true}}}
+               "capabilities":{"type":"chat","supports":{"tool_calls":true}}},
+              {"id":"mai-code-2","name":"MAI-Code-2.x1","vendor":"Experimental","preview":true,
+               "model_picker_enabled":true,"policy":{"state":"enabled"},
+               "capabilities":{"type":"chat","supports":{"tool_calls":true,"vision":true}}}
             ]}
             """.trimIndent()
         )
         val models = GitHubCopilotAuthClient.parseModels(json)
-        assertEquals(listOf("claude", "gpt-4.1"), models.map { it.id })
+        assertEquals(listOf("claude", "gpt-4.1", "mai-code-2"), models.map { it.id })
+        assertEquals("MAI-Code-2.x1 (Preview)", models[2].name)
         val gpt = models[1]
         assertTrue(gpt.supportsVision)
         assertEquals(128000, gpt.maxContextTokens)

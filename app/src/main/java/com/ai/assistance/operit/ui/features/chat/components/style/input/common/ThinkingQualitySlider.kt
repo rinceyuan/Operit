@@ -65,7 +65,7 @@ internal fun ThinkingQualitySlider(
     modifier: Modifier = Modifier,
 ) {
     val options = mapping.options
-    val selectedIndex = options.indexOfFirst { it.id == value }
+    val selectedIndex = options.indexOfFirst { it.id == value }.takeIf { it >= 0 } ?: 0
     val maxIndex = (options.size - 1).coerceAtLeast(1)
     var sliderPosition by remember(options) { mutableFloatStateOf(selectedIndex.toFloat()) }
     val interactionSource = remember { MutableInteractionSource() }
@@ -75,7 +75,7 @@ internal fun ThinkingQualitySlider(
         sliderPosition = selectedIndex.toFloat()
     }
 
-    if (mapping.control != ThinkingQualityControl.LEVELS || options.isEmpty() || selectedIndex < 0) {
+    if (mapping.control != ThinkingQualityControl.LEVELS || options.isEmpty()) {
         return
     }
 

@@ -72,4 +72,36 @@ class GitHubCopilotProviderTest {
         assertTrue(GitHubCopilotRequestClassifier.containsImage(responses))
         assertFalse(GitHubCopilotRequestClassifier.containsImage(text))
     }
+
+    @Test
+    fun responsesThinkingConvertsReasoningEffortIntoResponsesReasoningObject() {
+        val enabledJson = JSONObject("""{"model":"gpt-5.3-codex","input":[]}""")
+        applyGitHubCopilotResponsesThinking(
+            requestJson = enabledJson,
+            modelName = "gpt-5.3-codex",
+            apiEndpoint = "https://api.individual.githubcopilot.com/responses#",
+            thinkingConfigurations = "",
+            enableThinking = true,
+            optionId = "xhigh",
+        )
+        assertFalse(enabledJson.has("reasoning_effort"))
+        assertEquals("xhigh", enabledJson.getJSONObject("reasoning").getString("effort"))
+        assertEquals("auto", enabledJson.getJSONObject("reasoning").getString("summary"))
+        assertEquals(
+            "reasoning.encrypted_content",
+            enabledJson.getJSONArray("include").getString(0),
+        )
+
+        val disabledJson = JSONObject("""{"model":"gpt-5.3-codex","input":[]}""")
+        applyGitHubCopilotResponsesThinking(
+            requestJson = disabledJson,
+            modelName = "gpt-5.3-codex",
+            apiEndpoint = "https://api.individual.githubcopilot.com/responses#",
+            thinkingConfigurations = "",
+            enableThinking = false,
+            optionId = "xhigh",
+        )
+        assertFalse(disabledJson.has("reasoning_effort"))
+        assertFalse(disabledJson.has("reasoning"))
+    }
 }

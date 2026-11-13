@@ -548,9 +548,16 @@ class ChatViewModel(private val context: Context) : ViewModel() {
                             )
                         }
                     } else if (::messageProcessingDelegate.isInitialized) {
-                        val currentChatId = chatHistoryDelegate.currentChatId.value
-                        if (currentChatId != null) {
-                            messageProcessingDelegate.setInputProcessingStateForChat(currentChatId, state)
+                        val isTerminalOrSummary =
+                            state is InputProcessingState.Idle ||
+                                state is InputProcessingState.Completed ||
+                                state is InputProcessingState.Error ||
+                                state is InputProcessingState.Summarizing
+                        if (isTerminalOrSummary) {
+                            val currentChatId = chatHistoryDelegate.currentChatId.value
+                            if (currentChatId != null) {
+                                messageProcessingDelegate.setInputProcessingStateForChat(currentChatId, state)
+                            }
                         }
                     }
                 }

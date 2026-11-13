@@ -610,7 +610,7 @@ class UserPreferencesManager private constructor(private val context: Context) {
 
     val chatAreaHorizontalPadding: Flow<Float> =
         context.userPreferencesDataStore.data.map { preferences ->
-            preferences[CHAT_AREA_HORIZONTAL_PADDING] ?: 16f // 默认16dp
+            preferences[CHAT_AREA_HORIZONTAL_PADDING] ?: 6f // 默认6dp，扩大对话区域宽度
         }
 
     val aiMarkdownLineHeightMultiplier: Flow<Float> =

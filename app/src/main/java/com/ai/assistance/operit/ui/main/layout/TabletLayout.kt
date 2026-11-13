@@ -4,10 +4,18 @@ import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
@@ -96,22 +104,22 @@ fun TabletLayout(
                         label = "sidebarWidth"
                 )
 
-        // 使用Box作为顶层容器，这样可以允许子元素重叠
-        Box(modifier = Modifier.fillMaxSize()) {
-                // 计算主内容区域的宽度（屏幕宽度减去侧边栏宽度），轻微调整动画时间
+        // 使用BoxWithConstraints作为顶层容器，结合水平方向挖孔/导航栏安全边距，避免横屏时左右边缘被前置挖孔或导航栏遮挡
+        val horizontalSafeInsets =
+                WindowInsets.displayCutout
+                        .union(WindowInsets.navigationBars)
+                        .only(WindowInsetsSides.Horizontal)
+        BoxWithConstraints(
+                modifier = Modifier.fillMaxSize().windowInsetsPadding(horizontalSafeInsets)
+        ) {
+                // 计算主内容区域的宽度（可用安全宽度减去侧边栏宽度），轻微调整动画时间
                 val contentWidth by
                         animateDpAsState(
                                 targetValue =
                                         if (isSidebarWidthExpanded)
-                                                androidx.compose.ui.platform.LocalConfiguration
-                                                        .current
-                                                        .screenWidthDp
-                                                        .dp - tabletSidebarWidth + 1.dp // 增加1dp解决右侧白线问题
+                                                maxWidth - tabletSidebarWidth + 1.dp // 增加1dp解决右侧白线问题
                                         else
-                                                androidx.compose.ui.platform.LocalConfiguration
-                                                        .current
-                                                        .screenWidthDp
-                                                        .dp - collapsedTabletSidebarWidth + 1.dp, // 增加1dp解决右侧白线问题
+                                                maxWidth - collapsedTabletSidebarWidth + 1.dp, // 增加1dp解决右侧白线问题
                                 animationSpec = tween(durationMillis = sidebarWidthAnimationDurationMillis),
                                 label = "contentWidth"
                         )

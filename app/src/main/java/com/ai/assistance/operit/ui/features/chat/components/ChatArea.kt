@@ -556,12 +556,17 @@ fun ChatArea(
             Spacer(modifier = Modifier.height(16.dp))
         }
 
+        val visibleAreaHeightDp =
+            (with(density) { viewportHeightPx.toDp() } - topPadding - bottomPadding)
+                .coerceAtLeast(0.dp)
+
         ChatScrollNavigator(
             chatHistory = chatHistory,
             currentChatId = currentChatId,
             scrollState = scrollState,
             messageAnchors = messageAnchors,
             viewportHeightPx = viewportHeightPx,
+            availableHeight = visibleAreaHeightDp,
             autoScrollToBottom = autoScrollToBottom,
             hasNewerDisplayHistory = hasNewerDisplayHistory,
             loadLocatorEntries = loadMessageLocatorEntries,
@@ -601,9 +606,8 @@ fun ChatArea(
             },
             modifier =
                 Modifier
-                    .align(Alignment.CenterEnd)
-                    .offset(y = (-56).dp)
-                    .padding(end = 10.dp),
+                    .padding(top = topPadding, bottom = bottomPadding, end = 2.dp)
+                    .align(Alignment.CenterEnd),
         )
     }
 }

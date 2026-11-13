@@ -397,7 +397,10 @@ class ModelConfigManager(
                 apiEndpoint: String = ""
         ): String =
                 if (current.apiProviderTypeId == providerTypeId) {
-                    if (isDeepSeekProvider(providerTypeId) && isDeepSeekResponsesEndpoint(apiEndpoint)) {
+                    val trimmed = current.thinkingConfigurations.trim()
+                    if (trimmed.isEmpty() || trimmed == "[]") {
+                        thinkingRulesForProvider(providerTypeId)
+                    } else if (isDeepSeekProvider(providerTypeId) && isDeepSeekResponsesEndpoint(apiEndpoint)) {
                         addDeepSeekResponsesThinkingRule(current.thinkingConfigurations)
                     } else {
                         current.thinkingConfigurations

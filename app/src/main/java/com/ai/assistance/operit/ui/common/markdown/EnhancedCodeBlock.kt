@@ -2,6 +2,7 @@ package com.ai.assistance.operit.ui.common.markdown
 
 import android.view.MotionEvent
 import android.webkit.WebView
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -61,7 +62,7 @@ fun EnhancedCodeBlock(code: String, language: String = "", modifier: Modifier = 
     val clipboardManager = LocalClipboardManager.current
     val scope = rememberCoroutineScope()
     var showCopiedToast by remember { mutableStateOf(false) }
-    var autoWrapEnabled by remember { mutableStateOf(true) }
+    var autoWrapEnabled by remember { mutableStateOf(false) }
     val markdownRenderMode = LocalMarkdownRenderMode.current
     val preferStreamingBody = markdownRenderMode == MarkdownRenderMode.STREAMING
 
@@ -141,7 +142,8 @@ fun EnhancedCodeBlock(code: String, language: String = "", modifier: Modifier = 
             .padding(vertical = 2.dp)
             .semantics { contentDescription = accessibilityDesc },
         color = codeBlockBackground,
-        shape = RoundedCornerShape(4.dp)
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)),
+        shape = RoundedCornerShape(6.dp)
     ) {
         Column {
             // 顶部工具栏

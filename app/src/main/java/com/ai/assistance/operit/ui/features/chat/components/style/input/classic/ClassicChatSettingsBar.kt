@@ -1207,8 +1207,16 @@ private fun ThinkingSettingsItem(
     val expandStateDesc =
             if (expanded) stringResource(R.string.expanded) else stringResource(R.string.collapsed)
 
+    val selectedThinkingOptionLabel =
+            thinkingQualityMapping
+                ?.takeIf { it.control == ThinkingQualityControl.LEVELS }
+                ?.let { mapping ->
+                    (mapping.optionFor(thinkingOptionId) ?: mapping.options.firstOrNull())?.displayLabel
+                }
     val thinkingTypeText =
             when {
+                enableThinkingMode && !selectedThinkingOptionLabel.isNullOrBlank() ->
+                    "${stringResource(R.string.thinking_type_mode)} · $selectedThinkingOptionLabel"
                 enableThinkingMode -> stringResource(R.string.thinking_type_mode)
                 else -> stringResource(R.string.thinking_type_off)
             }

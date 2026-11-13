@@ -5,6 +5,7 @@ import android.graphics.Bitmap
 import android.net.Uri
 import android.util.Base64
 import com.ai.assistance.operit.util.AppLogger
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.border
@@ -171,7 +172,7 @@ fun BubbleUserMessageComposable(
     }
     val resolvedDisplayName = if (isProxySender) proxySenderName else globalUserName
     val shouldShowResolvedName = !isHiddenPlaceholder && if (isProxySender) true else showUserName
-    val shouldShowAvatar = !isHiddenPlaceholder && bubbleShowAvatar
+    val shouldShowAvatar = !isHiddenPlaceholder && bubbleShowAvatar && (!avatarUri.isNullOrEmpty() || isProxySender)
 
     // 添加状态控制内容预览
     val showContentPreview = remember { mutableStateOf(false) }
@@ -467,6 +468,15 @@ fun BubbleUserMessageComposable(
                                 } else {
                                     effectiveBackgroundColor
                                 },
+                            border =
+                                if (liquidGlassEnabled || waterGlassEnabled || isHiddenPlaceholder) {
+                                    null
+                                } else {
+                                    BorderStroke(
+                                        width = 1.dp,
+                                        color = MaterialTheme.colorScheme.primary.copy(alpha = 0.55f),
+                                    )
+                                },
                             tonalElevation =
                                 if (liquidGlassEnabled || waterGlassEnabled || isHiddenPlaceholder) {
                                     0.dp
@@ -518,8 +528,8 @@ fun BubbleUserMessageComposable(
                 modifier = Modifier
                     .weight(1f, fill = false)
                     .padding(
-                        start = 32.dp,
-                        end = if (shouldShowAvatar) 0.dp else 8.dp
+                        start = 12.dp,
+                        end = if (shouldShowAvatar) 0.dp else 2.dp
                     ),
                 horizontalAlignment = Alignment.End
             ) {
@@ -541,7 +551,7 @@ fun BubbleUserMessageComposable(
                 
                 // Message bubble
                 BoxWithConstraints {
-                    val maxBubbleWidth = maxWidth * 0.85f
+                    val maxBubbleWidth = maxWidth * 0.92f
                     val bubbleShape =
                         if (bubbleRoundedCornersEnabled) {
                             RoundedCornerShape(20.dp, 4.dp, 20.dp, 20.dp)
@@ -607,6 +617,15 @@ fun BubbleUserMessageComposable(
                                     Color.Transparent
                                 } else {
                                     effectiveBackgroundColor
+                                },
+                            border =
+                                if (liquidGlassEnabled || waterGlassEnabled || isHiddenPlaceholder) {
+                                    null
+                                } else {
+                                    BorderStroke(
+                                        width = 1.dp,
+                                        color = MaterialTheme.colorScheme.primary.copy(alpha = 0.55f),
+                                    )
                                 },
                             tonalElevation =
                                 if (liquidGlassEnabled || waterGlassEnabled || isHiddenPlaceholder) {

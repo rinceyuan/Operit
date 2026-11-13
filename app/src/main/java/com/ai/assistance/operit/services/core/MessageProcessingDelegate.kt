@@ -1665,6 +1665,13 @@ class MessageProcessingDelegate(
                 if (!deferTurnCompleteToAsyncJob) {
                     finalInputStateAfterSend?.let { terminalState ->
                         setChatInputProcessingState(chatId, terminalState)
+                        if (terminalState !is EnhancedInputProcessingState.Summarizing) {
+                            serviceForTurnComplete?.setInputProcessingState(terminalState)
+                        }
+                    } ?: run {
+                        if (shouldFinalizeInterruptedMessage) {
+                            serviceForTurnComplete?.setInputProcessingState(EnhancedInputProcessingState.Idle)
+                        }
                     }
                 }
 

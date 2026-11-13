@@ -120,6 +120,11 @@ fun ChatScreenHeader(
     val maxWindowSizeInK by actualViewModel.maxWindowSizeInK.collectAsState()
     val inputTokenCount by actualViewModel.inputTokenCount.collectAsState()
     val outputTokenCount by actualViewModel.outputTokenCount.collectAsState()
+    val chatHistories by actualViewModel.chatHistories.collectAsState()
+    val currentChatId by actualViewModel.currentChatId.collectAsState()
+    val currentChatTitle = remember(chatHistories, currentChatId) {
+        currentChatId?.let { id -> chatHistories.find { it.id == id }?.title }.orEmpty()
+    }
 
     val permissionLauncher =
         rememberLauncherForActivityResult(
@@ -143,11 +148,8 @@ fun ChatScreenHeader(
             modifier =
                     modifier
                             .fillMaxWidth()
-                            .background(
-                                    if (chatHeaderTransparent) Color.Transparent
-                                    else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.2f)
-                            )
-                            .padding(horizontal = 16.dp, vertical = 6.dp),
+                            .background(Color.Transparent)
+                            .padding(horizontal = 8.dp, vertical = 2.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
@@ -162,7 +164,8 @@ fun ChatScreenHeader(
                 runningTaskCount = activeStreamingChatIds.size,
                 activeCharacterName = activeCharacterGroup?.name ?: activeCharacterCard?.name ?: "",
                 activeCharacterAvatarUri = activeCharacterAvatarUri,
-                onCharacterClick = onCharacterSwitcherClick
+                onCharacterClick = onCharacterSwitcherClick,
+                currentChatTitle = currentChatTitle
         )
 
         Row(

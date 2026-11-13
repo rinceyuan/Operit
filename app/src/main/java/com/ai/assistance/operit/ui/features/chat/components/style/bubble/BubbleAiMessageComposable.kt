@@ -6,6 +6,7 @@ import android.net.Uri
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.slideInVertically
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.*
@@ -144,7 +145,17 @@ fun BubbleAiMessageComposable(
             CircleShape
         }
     }
-    val roleNameText = if (showRoleName && message.roleName.isNotEmpty()) message.roleName else ""
+    val roleNameText =
+        if (
+            showRoleName &&
+                message.roleName.isNotEmpty() &&
+                message.roleName != "全能助手" &&
+                !message.roleName.equals("Operit", ignoreCase = true)
+        ) {
+            message.roleName
+        } else {
+            ""
+        }
     val metadataText = buildString {
         if (showModelName && message.modelName.isNotEmpty()) {
             append(message.modelName)
@@ -221,8 +232,7 @@ fun BubbleAiMessageComposable(
             null
         }
     }
-    val shouldUseExpandedBubbleLayout =
-        rendererState.renderNodes.any { node -> node.type in ExpandedBubbleLayoutNodeTypes }
+    val shouldUseExpandedBubbleLayout = true
     val sizeTrackingModifier =
         if (isHidden) {
             Modifier
@@ -265,10 +275,10 @@ fun BubbleAiMessageComposable(
 
     MaterialTheme(typography = bubbleTypography) {
         ProvideAiMarkdownTextLayoutSettings {
-        if (bubbleWideLayoutEnabled) {
-        val headerVisible = bubbleShowAvatar || roleNameText.isNotEmpty() || metadataText.isNotEmpty()
+        if (bubbleWideLayoutEnabled || shouldUseExpandedBubbleLayout) {
+        val headerVisible = roleNameText.isNotEmpty() || metadataText.isNotEmpty()
         val avatarModifier = Modifier
-            .size(32.dp)
+            .size(22.dp)
             .clip(avatarShape)
             .combinedClickable(
                 onClick = {},
@@ -284,9 +294,9 @@ fun BubbleAiMessageComposable(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(
-                    start = if (bubbleShowAvatar) 0.dp else 8.dp,
+                    start = 2.dp,
                     top = 4.dp,
-                    end = 0.dp,
+                    end = 2.dp,
                     bottom = 4.dp,
                 )
                 .then(sizeTrackingModifier)
@@ -452,11 +462,20 @@ fun BubbleAiMessageComposable(
                                 } else {
                                     backgroundColor
                                 },
+                            border =
+                                if (liquidGlassEnabled || waterGlassEnabled) {
+                                    null
+                                } else {
+                                    BorderStroke(
+                                        width = 1.dp,
+                                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.75f),
+                                    )
+                                },
                             tonalElevation =
                                 if (liquidGlassEnabled || waterGlassEnabled) {
                                     0.dp
                                 } else {
-                                    2.dp
+                                    3.dp
                                 },
                         ) {
                             renderContent()

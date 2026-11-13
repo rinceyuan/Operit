@@ -49,6 +49,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.ai.assistance.operit.ui.features.chat.webview.workspace.editor.editorCellWidth
 import com.ai.assistance.operit.ui.features.chat.webview.workspace.editor.editorNextSymbolOffset
+import com.ai.assistance.operit.ui.main.screens.GestureStateHolder
 import kotlinx.coroutines.launch
 import kotlin.math.abs
 import kotlin.math.ceil
@@ -96,8 +97,8 @@ internal fun CanvasMonospaceCodeBlockBody(
     val scope = rememberCoroutineScope()
     val focusRequester = remember { FocusRequester() }
     val touchSlop =
-        remember(hostView) {
-            ViewConfiguration.get(hostView.context).scaledTouchSlop.toFloat()
+        remember(density) {
+            with(density) { 4.dp.toPx() }
         }
     val verticalFlingAnim = remember { Animatable(0f) }
     val horizontalFlingAnim = remember { Animatable(0f) }
@@ -331,6 +332,7 @@ internal fun CanvasMonospaceCodeBlockBody(
         DisposableEffect(Unit) {
             onDispose {
                 isHandlingTouch = false
+                GestureStateHolder.isChatScreenGestureConsumed = false
             }
         }
 
@@ -372,7 +374,7 @@ internal fun CanvasMonospaceCodeBlockBody(
         }
 
         fun isVerticalDominantGesture(delta: Offset): Boolean {
-            return verticalOnlyScroll || abs(delta.y) >= abs(delta.x)
+            return verticalOnlyScroll || abs(delta.y) > abs(delta.x) * 1.25f
         }
 
         fun shouldClaimDrag(totalDelta: Offset): Boolean {
@@ -380,22 +382,10 @@ internal fun CanvasMonospaceCodeBlockBody(
             if (verticalOnlyScroll) {
                 return canScrollVertically
             }
-            val canScrollHorizontally = canConsumeHorizontalDrag(totalDelta.x)
             return if (isVerticalDominantGesture(totalDelta)) {
                 canScrollVertically
             } else {
-                canScrollHorizontally || canScrollVertically
-            }
-        }
-
-        fun shouldYieldDragToParent(delta: Offset): Boolean {
-            if (verticalOnlyScroll) {
-                return !canConsumeVerticalDrag(delta.y)
-            }
-            return if (isVerticalDominantGesture(delta)) {
-                !canConsumeVerticalDrag(delta.y)
-            } else {
-                !canConsumeHorizontalDrag(delta.x) && !canConsumeVerticalDrag(delta.y)
+                maxHorizontalOffsetPx > 0f || canScrollVertically
             }
         }
 
@@ -423,6 +413,7 @@ internal fun CanvasMonospaceCodeBlockBody(
 
         fun startGestureCapture() {
             isHandlingTouch = true
+            GestureStateHolder.isChatScreenGestureConsumed = true
             hostView.parent?.requestDisallowInterceptTouchEvent(true)
             scope.launch {
                 verticalFlingAnim.stop()
@@ -432,6 +423,7 @@ internal fun CanvasMonospaceCodeBlockBody(
 
         fun stopGestureCapture() {
             isHandlingTouch = false
+            GestureStateHolder.isChatScreenGestureConsumed = false
             hostView.parent?.requestDisallowInterceptTouchEvent(false)
         }
 
@@ -447,7 +439,11 @@ internal fun CanvasMonospaceCodeBlockBody(
                             return@pointerInput
                         }
                         awaitEachGesture {
-                            val down = awaitFirstDown(requireUnconsumed = false)
+                            val down =
+                                awaitFirstDown(
+                                    requireUnconsumed = false,
+                                    pass = PointerEventPass.Initial,
+                                )
                             var activePointerId: PointerId = down.id
                             var gestureStartPosition = down.position
                             var lastPointerPosition = down.position
@@ -460,6 +456,7 @@ internal fun CanvasMonospaceCodeBlockBody(
                                 }
 
                             requestPointerFocus()
+                            startGestureCapture()
 
                             try {
                                 while (true) {
@@ -504,25 +501,17 @@ internal fun CanvasMonospaceCodeBlockBody(
                                                 startGestureCapture()
                                             } else {
                                                 yieldedGestureToParent = true
+                                                stopGestureCapture()
                                                 break
                                             }
                                         }
                                     }
 
                                     if (hasDragged && delta != Offset.Zero) {
-                                        if (shouldYieldDragToParent(delta)) {
-                                            yieldedGestureToParent = true
-                                            break
-                                        }
-                                        val didScroll =
-                                            updateOffsets(
-                                                deltaX = if (verticalOnlyScroll) 0f else delta.x,
-                                                deltaY = delta.y,
-                                            )
-                                        if (!didScroll) {
-                                            yieldedGestureToParent = true
-                                            break
-                                        }
+                                        updateOffsets(
+                                            deltaX = if (verticalOnlyScroll) 0f else delta.x,
+                                            deltaY = delta.y,
+                                        )
                                     }
 
                                     lastPointerPosition = activeChange.position
@@ -634,6 +623,31 @@ internal fun CanvasMonospaceCodeBlockBody(
                                 (lineBlockHeightPx - metrics.lineHeight) / 2f +
                                 metrics.baseline
                         nativeCanvas.drawText(label, lineNumberX, lineNumberBaseline, lineNumberPaint)
+                    }
+                }
+
+                if (!verticalOnlyScroll && maxHorizontalOffsetPx > 0f && size.width > gutterWidthPx) {
+                    val trackStartX = gutterWidthPx + 4.dp.toPx()
+                    val trackWidth = (size.width - trackStartX - 4.dp.toPx()).coerceAtLeast(0f)
+                    if (trackWidth > 16f) {
+                        val visibleRatio = (viewportWidthPx / canvasWidthPx).coerceIn(0.12f, 1f)
+                        val thumbWidth = (trackWidth * visibleRatio).coerceAtLeast(24.dp.toPx())
+                        val scrollProgress = (horizontalOffsetPx / maxHorizontalOffsetPx).coerceIn(0f, 1f)
+                        val thumbX = trackStartX + (trackWidth - thumbWidth) * scrollProgress
+                        val barHeight = 3.dp.toPx()
+                        val barY = size.height - barHeight - 2.dp.toPx()
+                        drawRoundRect(
+                            color = Color.White.copy(alpha = 0.14f),
+                            topLeft = Offset(trackStartX, barY),
+                            size = androidx.compose.ui.geometry.Size(trackWidth, barHeight),
+                            cornerRadius = androidx.compose.ui.geometry.CornerRadius(barHeight / 2f, barHeight / 2f),
+                        )
+                        drawRoundRect(
+                            color = Color.White.copy(alpha = 0.50f),
+                            topLeft = Offset(thumbX, barY),
+                            size = androidx.compose.ui.geometry.Size(thumbWidth, barHeight),
+                            cornerRadius = androidx.compose.ui.geometry.CornerRadius(barHeight / 2f, barHeight / 2f),
+                        )
                     }
                 }
             }

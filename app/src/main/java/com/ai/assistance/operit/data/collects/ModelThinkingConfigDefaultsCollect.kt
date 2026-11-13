@@ -62,6 +62,77 @@ object ModelThinkingConfigDefaults {
                     ]
                   },
                   {
+                    "id": "github-copilot-non-reasoning-models",
+                    "providers": ["GITHUB_COPILOT"],
+                    "match": {"modelRegex": ["(?:^|/)(?:chatgpt-|gpt-3|gpt-4)"]},
+                    "control": "unsupported"
+                  },
+                  {
+                    "id": "github-copilot-gpt-max-reasoning-effort",
+                    "providers": ["GITHUB_COPILOT"],
+                    "match": {
+                      "modelRegex": [
+                        "(?:^|/)(?:o[1-9](?:[.-]|$)|gpt-(?:5\\.6|6|[7-9]|[1-9][0-9])|mai-code-2)"
+                      ]
+                    },
+                    "control": "levels",
+                    "parameterLabel": "reasoning_effort",
+                    "options": [
+                      {"id": "low", "label": "low", "path": "reasoning_effort", "value": "low"},
+                      {"id": "medium", "label": "medium", "path": "reasoning_effort", "value": "medium"},
+                      {"id": "high", "label": "high", "path": "reasoning_effort", "value": "high"},
+                      {"id": "xhigh", "label": "xhigh", "path": "reasoning_effort", "value": "xhigh"},
+                      {"id": "max", "label": "max", "path": "reasoning_effort", "value": "max"}
+                    ]
+                  },
+                  {
+                    "id": "github-copilot-codex-grok-xhigh-reasoning-effort",
+                    "providers": ["GITHUB_COPILOT"],
+                    "match": {
+                      "modelRegex": [
+                        "(?:^|/)(?:gpt-5|codex|grok-)"
+                      ]
+                    },
+                    "control": "levels",
+                    "parameterLabel": "reasoning_effort",
+                    "options": [
+                      {"id": "low", "label": "low", "path": "reasoning_effort", "value": "low"},
+                      {"id": "medium", "label": "medium", "path": "reasoning_effort", "value": "medium"},
+                      {"id": "high", "label": "high", "path": "reasoning_effort", "value": "high"},
+                      {"id": "xhigh", "label": "xhigh", "path": "reasoning_effort", "value": "xhigh"}
+                    ]
+                  },
+                  {
+                    "id": "github-copilot-gemini-claude-reasoning-effort",
+                    "providers": ["GITHUB_COPILOT"],
+                    "match": {
+                      "modelRegex": [
+                        "(?:^|/)(?:gemini-|claude-)"
+                      ]
+                    },
+                    "control": "levels",
+                    "parameterLabel": "reasoning_effort",
+                    "options": [
+                      {"id": "low", "label": "low", "path": "reasoning_effort", "value": "low"},
+                      {"id": "medium", "label": "medium", "path": "reasoning_effort", "value": "medium"},
+                      {"id": "high", "label": "high", "path": "reasoning_effort", "value": "high"},
+                      {"id": "max", "label": "max", "path": "reasoning_effort", "value": "max"}
+                    ]
+                  },
+                  {
+                    "id": "github-copilot-default-reasoning-effort",
+                    "providers": ["GITHUB_COPILOT"],
+                    "control": "levels",
+                    "parameterLabel": "reasoning_effort",
+                    "options": [
+                      {"id": "low", "label": "low", "path": "reasoning_effort", "value": "low"},
+                      {"id": "medium", "label": "medium", "path": "reasoning_effort", "value": "medium"},
+                      {"id": "high", "label": "high", "path": "reasoning_effort", "value": "high"},
+                      {"id": "xhigh", "label": "xhigh", "path": "reasoning_effort", "value": "xhigh"},
+                      {"id": "max", "label": "max", "path": "reasoning_effort", "value": "max"}
+                    ]
+                  },
+                  {
                     "id": "gemini-25-thinking-budget",
                     "providers": ["GOOGLE", "GEMINI_GENERIC"],
                     "match": {"modelPrefix": ["gemini-2.5"]},

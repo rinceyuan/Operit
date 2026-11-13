@@ -2,6 +2,7 @@ package com.ai.assistance.operit.ui.features.chat.components.style.cursor
 
 import android.graphics.Bitmap
 import android.util.Base64
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.border
@@ -139,7 +140,7 @@ fun UserMessageComposable(
 
     Column(modifier = Modifier
         .fillMaxWidth()
-        .padding(horizontal = 16.dp, vertical = if (isHiddenPlaceholder) 0.dp else 4.dp)) {
+        .padding(horizontal = 4.dp, vertical = if (isHiddenPlaceholder) 0.dp else 4.dp)) {
         // Display reply info above attachments if present
         replyInfo?.let { reply ->
             Surface(
@@ -274,15 +275,21 @@ fun UserMessageComposable(
                         effectiveBackgroundColor
                     },
             ),
+            border =
+                if (liquidGlassEnabled || waterGlassEnabled || isHiddenPlaceholder) {
+                    null
+                } else {
+                    BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.5f))
+                },
             shape = RoundedCornerShape(8.dp)
         ) {
             Column(modifier = Modifier
                 .fillMaxWidth()
                 .padding(
-                    start = 16.dp,
-                    top = if (isHiddenPlaceholder) 0.dp else 16.dp,
-                    end = 16.dp,
-                    bottom = if (isHiddenPlaceholder) 0.dp else 16.dp,
+                    start = 12.dp,
+                    top = if (isHiddenPlaceholder) 0.dp else 12.dp,
+                    end = 12.dp,
+                    bottom = if (isHiddenPlaceholder) 0.dp else 12.dp,
                 )) {
                 if (isHiddenPlaceholder) {
                     HiddenUserMessagePlaceholderContent(

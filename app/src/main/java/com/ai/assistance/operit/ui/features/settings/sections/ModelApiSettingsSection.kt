@@ -196,6 +196,7 @@ fun ModelApiSettingsSection(
             val result = githubCopilotAuthManager.fetchUserInfo()
             githubCopilotUserInfo = result.getOrNull()
             githubCopilotUserError = result.isFailure
+            githubCopilotAuthManager.refreshModels()
             githubCopilotUserLoading = false
         }
     }

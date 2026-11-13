@@ -46,6 +46,7 @@ import com.ai.assistance.operit.integrations.http.ExternalChatHttpServer
 import com.ai.assistance.operit.integrations.http.ExternalChatHttpState
 import com.ai.assistance.operit.services.FloatingChatService
 import com.ai.assistance.operit.services.UIDebuggerService
+import com.ai.assistance.operit.data.model.InputProcessingState
 import com.ai.assistance.operit.data.preferences.DisplayPreferencesManager
 import com.ai.assistance.operit.data.preferences.WakeWordPreferences
 import com.ai.assistance.operit.data.repository.WorkflowRepository
@@ -104,7 +105,8 @@ class AIForegroundService : Service() {
         private const val TAG = "AIForegroundService"
         private const val NOTIFICATION_ID = 1
         private const val REPLY_NOTIFICATION_ID = 2001
-        private const val CHANNEL_ID = "AI_SERVICE_CHANNEL"
+        private const val CHANNEL_ID = "AI_SERVICE_LOW_CHANNEL"
+        private const val LEGACY_CHANNEL_ID = "AI_SERVICE_CHANNEL"
         private const val REPLY_CHANNEL_ID_PREFIX = "AI_REPLY_COMPLETE_CHANNEL"
         private val REPLY_VIBRATION_PATTERN = longArrayOf(0L, 250L, 150L, 250L)
 
@@ -565,8 +567,7 @@ class AIForegroundService : Service() {
             stopWakeListeningLocked(releaseProvider = shouldRelease)
         }
 
-        val manager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-        manager.notify(NOTIFICATION_ID, createNotification())
+        refreshServiceNotification()
     }
 
     private fun startRecordingStateMonitoring() {
@@ -713,7 +714,14 @@ class AIForegroundService : Service() {
     // 存储通知信息
     private var characterName: String? = null
     private var avatarUri: String? = null
+    @Volatile
+    private var cachedAvatarUri: String? = null
+    @Volatile
+    private var cachedAvatarBitmap: Bitmap? = null
+    @Volatile
     private var isAiBusy: Boolean = false
+    @Volatile
+    private var hasProcessedStartCommand: Boolean = false
     @Volatile
     private var hideRuntimeTaskViewEnabled: Boolean = false
     @Volatile
@@ -892,7 +900,21 @@ class AIForegroundService : Service() {
             return
         }
         val manager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-        manager.notify(NOTIFICATION_ID, createNotification())
+        val notification = createNotification()
+        if (!isRunning.get()) {
+            return
+        }
+        manager.notify(NOTIFICATION_ID, notification)
+    }
+
+    private fun isBackgroundKeepAliveEnabledNow(): Boolean {
+        return try {
+            runBlocking {
+                DisplayPreferencesManager.getInstance(applicationContext).enableBackgroundKeepAlive.first()
+            }
+        } catch (_: Exception) {
+            false
+        }
     }
 
     private fun isExternalHttpEnabledNow(): Boolean {
@@ -904,9 +926,17 @@ class AIForegroundService : Service() {
     }
 
     private fun stopSelfIfIdle(ignoreAppForeground: Boolean = false) {
+        if (!hasProcessedStartCommand) {
+            return
+        }
         val alwaysListeningEnabled = wakeListeningEnabled || isAlwaysListeningEnabledNow()
+        val keepAliveEnabled = backgroundKeepAliveEnabled || isBackgroundKeepAliveEnabledNow()
         val externalHttpEnabled = externalHttpStateFlow.value.isRunning || isExternalHttpEnabledNow()
-        if (isAiBusy || alwaysListeningEnabled || backgroundKeepAliveEnabled || externalHttpEnabled) {
+        val processingState = chatRuntimeHolder.activeProcessingState.value
+        val hasActiveChat =
+            chatRuntimeHolder.activeConversationCount.value > 0 ||
+                processingState is InputProcessingState.Summarizing
+        if (isAiBusy || hasActiveChat || alwaysListeningEnabled || keepAliveEnabled || externalHttpEnabled) {
             return
         }
         if (!ignoreAppForeground && ActivityLifecycleManager.getCurrentActivity() != null) {
@@ -914,6 +944,7 @@ class AIForegroundService : Service() {
         }
 
         AppLogger.d(TAG, "No active foreground responsibilities, stopping AIForegroundService")
+        isRunning.set(false)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
             @Suppress("DEPRECATION")
             stopForeground(Service.STOP_FOREGROUND_REMOVE)
@@ -921,14 +952,20 @@ class AIForegroundService : Service() {
             @Suppress("DEPRECATION")
             stopForeground(true)
         }
+        runCatching {
+            val manager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+            manager.cancel(NOTIFICATION_ID)
+        }
         stopSelf()
     }
 
     override fun onCreate() {
         super.onCreate()
         isRunning.set(true)
+        hasProcessedStartCommand = false
         (application as OperitApplication).initializeMainApplication()
         wakeListeningSuspendedForIme = lastRequestedImeVisible
+        backgroundKeepAliveEnabled = isBackgroundKeepAliveEnabledNow()
         AppLogger.d(TAG, "AI 前台服务创建。")
         chatRuntimeHolder
         createNotificationChannel()
@@ -978,7 +1015,7 @@ class AIForegroundService : Service() {
                         if (enabled) {
                             refreshServiceNotification()
                         } else {
-                            stopSelfIfIdle(ignoreAppForeground = true)
+                            stopSelfIfIdle(ignoreAppForeground = false)
                         }
                     }
             } catch (e: Exception) {
@@ -1023,13 +1060,39 @@ class AIForegroundService : Service() {
         serviceScope.launch {
             combine(
                 chatRuntimeHolder.activeConversationCount,
-                chatRuntimeHolder.currentSessionToolCount
-            ) { _, _ ->
-                Unit
-            }.collect {
-                if (!isRunning.get()) return@collect
-                val manager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-                manager.notify(NOTIFICATION_ID, createNotification())
+                chatRuntimeHolder.currentSessionToolCount,
+                chatRuntimeHolder.activeProcessingState,
+                chatRuntimeHolder.activeChatTitle,
+            ) { count, tools, state, title ->
+                val isStateBusy =
+                    state !is InputProcessingState.Idle &&
+                        state !is InputProcessingState.Completed &&
+                        state !is InputProcessingState.Error
+                val busy = count > 0 || isStateBusy
+                busy to "$count|$tools|$state|$title"
+            }.collectLatest { (busy, _) ->
+                if (!busy) {
+                    updateAiBusyState(false)
+                } else {
+                    delay(120)
+                }
+                if (!isRunning.get()) return@collectLatest
+                val currentUri = avatarUri
+                if (currentUri != cachedAvatarUri) {
+                    cachedAvatarUri = currentUri
+                    cachedAvatarBitmap =
+                        if (!currentUri.isNullOrBlank()) {
+                            withContext(Dispatchers.IO) {
+                                loadBitmapFromUri(applicationContext, currentUri)
+                            }
+                        } else {
+                            null
+                        }
+                }
+                refreshServiceNotification()
+                if (!busy) {
+                    stopSelfIfIdle(ignoreAppForeground = false)
+                }
             }
         }
     }
@@ -1181,8 +1244,7 @@ class AIForegroundService : Service() {
                     AppLogger.e(TAG, "切换唤醒监听失败: ${e.message}", e)
                 }
 
-                val manager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-                manager.notify(NOTIFICATION_ID, createNotification())
+                refreshServiceNotification()
             }
             return START_NOT_STICKY
         }
@@ -1240,8 +1302,7 @@ class AIForegroundService : Service() {
             } catch (e: Exception) {
                 AppLogger.e(TAG, "取消当前AI任务失败: ${e.message}", e)
             }
-            val manager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-            manager.notify(NOTIFICATION_ID, createNotification())
+            refreshServiceNotification()
             return START_NOT_STICKY
         }
 
@@ -1250,25 +1311,34 @@ class AIForegroundService : Service() {
             characterName = it.getStringExtra(EXTRA_CHARACTER_NAME)
             avatarUri = it.getStringExtra(EXTRA_AVATAR_URI)
             AppLogger.d(TAG, "收到通知数据 - 角色: $characterName, 头像: $avatarUri")
+            val nextAvatarUri = avatarUri
+            if (nextAvatarUri != cachedAvatarUri) {
+                serviceScope.launch(Dispatchers.IO) {
+                    val bmp =
+                        if (!nextAvatarUri.isNullOrBlank()) {
+                            loadBitmapFromUri(applicationContext, nextAvatarUri)
+                        } else {
+                            null
+                        }
+                    cachedAvatarUri = nextAvatarUri
+                    cachedAvatarBitmap = bmp
+                    refreshServiceNotification()
+                }
+            }
 
             val state = it.getStringExtra(EXTRA_STATE)
             if (state != null) {
                 updateAiBusyState(state == STATE_RUNNING)
-                val alwaysListeningEnabled = isAlwaysListeningEnabledNow()
-                val externalHttpEnabled =
-                    externalHttpStateFlow.value.isRunning || isExternalHttpEnabledNow()
-                if (!isAiBusy &&
-                    !alwaysListeningEnabled &&
-                    !backgroundKeepAliveEnabled &&
-                    !externalHttpEnabled
-                ) {
-                    AppLogger.d(TAG, "服务进入空闲且无持久后台职责，停止前台服务并移除通知")
-                    stopSelfIfIdle(ignoreAppForeground = true)
-                    return START_NOT_STICKY
+                hasProcessedStartCommand = true
+                refreshServiceNotification()
+                if (!isAiBusy) {
+                    stopSelfIfIdle(ignoreAppForeground = false)
                 }
-                val manager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-                manager.notify(NOTIFICATION_ID, createNotification())
+            } else {
+                hasProcessedStartCommand = true
             }
+        } ?: run {
+            hasProcessedStartCommand = true
         }
         
         // 当 External HTTP 处于启用状态时，使用 START_STICKY 提高后台保活强度；
@@ -1277,6 +1347,9 @@ class AIForegroundService : Service() {
     }
 
     override fun onDestroy() {
+        isRunning.set(false)
+        hasProcessedStartCommand = false
+        updateAiBusyState(false)
         val stoppedPort = externalHttpCurrentPort ?: externalHttpStateFlow.value.port
         runCatching {
             externalHttpServer?.stopServer()
@@ -1293,11 +1366,13 @@ class AIForegroundService : Service() {
             ),
             refreshNotification = false
         )
-        super.onDestroy()
-        isRunning.set(false)
-        updateAiBusyState(false)
         hideKeepAliveOverlay()
         stopWakeMonitoring()
+        runCatching {
+            val manager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+            manager.cancel(NOTIFICATION_ID)
+        }
+        super.onDestroy()
         AppLogger.d(TAG, "AI 前台服务已销毁。")
     }
 
@@ -1313,12 +1388,17 @@ class AIForegroundService : Service() {
                     NotificationChannel(
                             CHANNEL_ID,
                             channelName,
-                            NotificationManager.IMPORTANCE_LOW // 低重要性，避免打扰用户
+                            NotificationManager.IMPORTANCE_LOW // 低重要性，低于音乐播放与计时器
                     )
                     .apply {
                         description = getString(R.string.service_keep_background)
+                        setSound(null, null)
+                        enableVibration(false)
+                        enableLights(false)
+                        setShowBadge(false)
                     }
             val manager = getSystemService(NotificationManager::class.java)
+            runCatching { manager.deleteNotificationChannel(LEGACY_CHANNEL_ID) }
             manager.createNotificationChannel(serviceChannel)
         }
     }
@@ -1353,7 +1433,7 @@ class AIForegroundService : Service() {
                         )
                     } else {
                         stopExternalHttpServer(portOverride = port, lastError = null)
-                        stopSelfIfIdle(ignoreAppForeground = true)
+                        stopSelfIfIdle(ignoreAppForeground = false)
                     }
                 }
             }
@@ -1411,8 +1491,7 @@ class AIForegroundService : Service() {
 
                     applyWakeListeningState()
 
-                    val manager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-                    manager.notify(NOTIFICATION_ID, createNotification())
+                    refreshServiceNotification()
                 }
             }
     }
@@ -1579,8 +1658,7 @@ class AIForegroundService : Service() {
                 wakePrefs.saveAlwaysListeningEnabled(false)
             } catch (_: Exception) {
             }
-            val manager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-            manager.notify(NOTIFICATION_ID, createNotification())
+            refreshServiceNotification()
             return
         }
 
@@ -1857,58 +1935,196 @@ class AIForegroundService : Service() {
         return cleaned
     }
 
-    private fun createNotification(): Notification {
-        // 为了简单起见，使用一个安卓内置图标。
-        // 在实际项目中，应替换为应用的自定义图标。
-        val wakeListeningEnabledSnapshot = wakeListeningEnabled
-        val wakeListeningSuspendedSnapshot = wakeListeningSuspendedForIme || wakeListeningSuspendedForExternalRecording || wakeListeningSuspendedForFloatingFullscreen
-        val externalHttpSnapshot = externalHttpStateFlow.value
-        val title =
-            if (isAiBusy) {
-                characterName ?: getString(R.string.service_operit_running)
-            } else {
-                if (wakeListeningEnabledSnapshot) {
-                    if (wakeListeningSuspendedSnapshot) {
-                        getString(R.string.service_running_wake_pause)
-                    } else {
-                        getString(R.string.service_running_wake_listening)
-                    }
-                } else {
-                    getString(R.string.service_operit_running)
-                }
+    private fun formatShortToolName(rawName: String, maxChars: Int): String {
+        val cleaned =
+            rawName
+                .substringAfterLast(':')
+                .substringAfterLast('/')
+                .substringAfterLast('.')
+                .replace("_", "")
+                .trim()
+        val mapped =
+            when {
+                cleaned.contains("search", ignoreCase = true) || cleaned.contains("web", ignoreCase = true) -> "搜索"
+                cleaned.contains("bash", ignoreCase = true) ||
+                    cleaned.contains("terminal", ignoreCase = true) ||
+                    cleaned.contains("shell", ignoreCase = true) ||
+                    cleaned.contains("cmd", ignoreCase = true) -> "终端"
+                cleaned.contains("read", ignoreCase = true) ||
+                    cleaned.contains("view", ignoreCase = true) ||
+                    cleaned.contains("file", ignoreCase = true) -> "文件"
+                cleaned.contains("write", ignoreCase = true) ||
+                    cleaned.contains("edit", ignoreCase = true) ||
+                    cleaned.contains("apply", ignoreCase = true) -> "编辑"
+                cleaned.contains("browser", ignoreCase = true) || cleaned.contains("http", ignoreCase = true) -> "网页"
+                cleaned.contains("ui", ignoreCase = true) || cleaned.contains("click", ignoreCase = true) -> "操控"
+                cleaned.isNotEmpty() -> cleaned
+                else -> "执行"
             }
+        return if (mapped.length <= maxChars) mapped else mapped.take(maxChars)
+    }
+
+    private fun createNotification(): Notification {
+        val wakeListeningEnabledSnapshot = wakeListeningEnabled
+        val wakeListeningSuspendedSnapshot =
+            wakeListeningSuspendedForIme ||
+                wakeListeningSuspendedForExternalRecording ||
+                wakeListeningSuspendedForFloatingFullscreen
+        val externalHttpSnapshot = externalHttpStateFlow.value
         val activeConversationCount = chatRuntimeHolder.activeConversationCount.value
         val currentSessionToolCount = chatRuntimeHolder.currentSessionToolCount.value
-        val contentText =
-            if (isAiBusy && activeConversationCount > 0) {
-                val statsText = getString(
-                    R.string.service_running_stats,
-                    activeConversationCount,
-                    currentSessionToolCount
-                )
-                if (externalHttpSnapshot.isRunning && externalHttpSnapshot.port != null) {
-                    getString(
-                        R.string.service_running_with_http,
-                        statsText,
-                        externalHttpSnapshot.port
-                    )
+        val processingState = chatRuntimeHolder.activeProcessingState.value
+        val activeChatTitle = chatRuntimeHolder.activeChatTitle.value
+
+        val isStateActive =
+            processingState !is InputProcessingState.Idle &&
+                processingState !is InputProcessingState.Completed &&
+                processingState !is InputProcessingState.Error
+        val effectiveBusy = activeConversationCount > 0 || isStateActive
+
+        val smallIconRes =
+            when {
+                processingState is InputProcessingState.ExecutingTool ||
+                    processingState is InputProcessingState.ToolProgress ||
+                    processingState is InputProcessingState.ProcessingToolResult ||
+                    processingState is InputProcessingState.ExecutingPlan -> R.drawable.ic_island_tool
+                processingState is InputProcessingState.Receiving -> R.drawable.ic_island_output
+                processingState is InputProcessingState.Summarizing -> R.drawable.ic_island_summary
+                processingState is InputProcessingState.Connecting ||
+                    processingState is InputProcessingState.Processing ||
+                    effectiveBusy -> R.drawable.ic_island_thinking
+                wakeListeningEnabledSnapshot && !wakeListeningSuspendedSnapshot -> R.drawable.ic_microphone
+                else -> R.drawable.ic_island_idle
+            }
+
+        val chipText =
+            when (processingState) {
+                is InputProcessingState.Connecting -> "连接中"
+                is InputProcessingState.Processing -> "思考中"
+                is InputProcessingState.ExecutingTool ->
+                    "工具:${formatShortToolName(processingState.toolName, 3)}"
+                is InputProcessingState.ToolProgress -> {
+                    val pct = (processingState.progress.coerceIn(0f, 1f) * 100).toInt()
+                    "${formatShortToolName(processingState.toolName, 2)} $pct%"
+                }
+                is InputProcessingState.ProcessingToolResult -> "解析结果"
+                is InputProcessingState.ExecutingPlan -> "执行计划"
+                is InputProcessingState.Summarizing -> "总结中"
+                is InputProcessingState.Receiving -> "输出中"
+                else ->
+                    when {
+                        effectiveBusy -> "执行中"
+                        wakeListeningEnabledSnapshot && !wakeListeningSuspendedSnapshot -> "监听中"
+                        externalHttpSnapshot.isRunning -> "服务中"
+                        else -> "待机"
+                    }
+            }
+
+        val phaseLabel =
+            when (processingState) {
+                is InputProcessingState.Connecting -> "正在连接服务"
+                is InputProcessingState.Processing -> "正在思考"
+                is InputProcessingState.ExecutingTool -> "正在调用 ${processingState.toolName}"
+                is InputProcessingState.ToolProgress -> {
+                    val pct = (processingState.progress.coerceIn(0f, 1f) * 100).toInt()
+                    "正在执行 ${processingState.toolName} ($pct%)"
+                }
+                is InputProcessingState.ProcessingToolResult -> "正在处理 ${processingState.toolName} 结果"
+                is InputProcessingState.ExecutingPlan -> "正在执行计划"
+                is InputProcessingState.Summarizing -> "正在总结记忆"
+                is InputProcessingState.Receiving -> "正在流式输出"
+                else -> if (effectiveBusy) "正在处理任务" else null
+            }
+
+        val baseTitle =
+            activeChatTitle?.takeIf { it.isNotBlank() }
+                ?: characterName?.takeIf { it.isNotBlank() }
+                ?: getString(R.string.service_operit_running)
+
+        val title =
+            if (effectiveBusy) {
+                if (phaseLabel != null) "$baseTitle · $phaseLabel" else baseTitle
+            } else if (wakeListeningEnabledSnapshot) {
+                if (wakeListeningSuspendedSnapshot) {
+                    getString(R.string.service_running_wake_pause)
                 } else {
-                    statsText
+                    getString(R.string.service_running_wake_listening)
+                }
+            } else {
+                getString(R.string.service_operit_running)
+            }
+
+        val statsText =
+            getString(
+                R.string.service_running_stats,
+                activeConversationCount.coerceAtLeast(if (effectiveBusy) 1 else 0),
+                currentSessionToolCount,
+            )
+        val stateDetail =
+            when (processingState) {
+                is InputProcessingState.Connecting -> processingState.message
+                is InputProcessingState.Processing -> processingState.message
+                is InputProcessingState.Receiving -> processingState.message
+                is InputProcessingState.ExecutingTool -> "调用工具: ${processingState.toolName}"
+                is InputProcessingState.ToolProgress ->
+                    processingState.message.ifBlank { "执行工具: ${processingState.toolName}" }
+                is InputProcessingState.ProcessingToolResult -> "解析结果: ${processingState.toolName}"
+                is InputProcessingState.ExecutingPlan -> processingState.message
+                is InputProcessingState.Summarizing -> processingState.message
+                else -> ""
+            }.trim()
+
+        val contentText =
+            if (effectiveBusy) {
+                val combinedStats =
+                    if (externalHttpSnapshot.isRunning && externalHttpSnapshot.port != null) {
+                        getString(
+                            R.string.service_running_with_http,
+                            statsText,
+                            externalHttpSnapshot.port,
+                        )
+                    } else {
+                        statsText
+                    }
+                if (stateDetail.isNotEmpty() && stateDetail != phaseLabel) {
+                    "$stateDetail · $combinedStats"
+                } else {
+                    combinedStats
                 }
             } else if (externalHttpSnapshot.isRunning && externalHttpSnapshot.port != null) {
                 getString(
                     R.string.service_running_http_listening,
-                    externalHttpSnapshot.port
+                    externalHttpSnapshot.port,
                 )
             } else {
                 getString(R.string.service_operit_running)
             }
+
         val builder = NotificationCompat.Builder(this, CHANNEL_ID)
             .setContentTitle(title)
             .setContentText(contentText)
-            .setSmallIcon(android.R.drawable.ic_dialog_info)
-            .setPriority(NotificationCompat.PRIORITY_LOW)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(contentText))
+            .setSmallIcon(smallIconRes)
+            .setPriority(NotificationCompat.PRIORITY_MIN)
+            .setCategory(NotificationCompat.CATEGORY_SERVICE)
+            .setSilent(true)
+            .setWhen(0L)
+            .setShowWhen(false)
+            .setSortKey("z_operit_service")
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+            .setOnlyAlertOnce(true)
             .setOngoing(true) // 使通知不可被用户清除
+            .setRequestPromotedOngoing(true)
+            .setShortCriticalText(chipText)
+
+        cachedAvatarBitmap?.let { bitmap ->
+            builder.setLargeIcon(bitmap)
+        }
+
+        if (processingState is InputProcessingState.ToolProgress) {
+            val pct = (processingState.progress.coerceIn(0f, 1f) * 100).toInt()
+            builder.setProgress(100, pct, false)
+        }
 
         val contentIntent = Intent(this, MainActivity::class.java).apply {
             flags =

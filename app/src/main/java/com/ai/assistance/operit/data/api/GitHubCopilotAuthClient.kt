@@ -227,9 +227,17 @@ class GitHubCopilotAuthClient(private val client: OkHttpClient) {
 
                 val supports = capabilities.optJSONObject("supports")
                 val limits = capabilities.optJSONObject("limits")
+                val rawName = model.getString("name")
+                val isPreview = model.optBoolean("preview", false)
+                val displayName =
+                    if (isPreview && !rawName.contains("preview", ignoreCase = true)) {
+                        "$rawName (Preview)"
+                    } else {
+                        rawName
+                    }
                 result += GitHubCopilotModel(
                     id = model.getString("id"),
-                    name = model.getString("name"),
+                    name = displayName,
                     vendor = model.optString("vendor"),
                     supportedEndpoints = model.optJSONArray("supported_endpoints")?.toStringList()
                         ?: emptyList(),

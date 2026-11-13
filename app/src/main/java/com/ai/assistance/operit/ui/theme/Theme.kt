@@ -202,19 +202,22 @@ fun OperitTheme(content: @Composable () -> Unit) {
                 // 显示状态栏
                 insetsController?.show(WindowInsetsCompat.Type.statusBars())
                 
-                // 状态栏颜色和图标颜色控制
-                val statusBarColor = when {
-                    statusBarTransparent -> Color.Transparent.toArgb()
-                    useBackgroundImage && backgroundImageUri != null -> Color.Transparent.toArgb()  // 有背景时透明
-                    useCustomStatusBarColor && customStatusBarColorValue != null -> customStatusBarColorValue!!.toInt()
-                    else -> colorScheme.primary.toArgb()
+                // 状态栏颜色和图标颜色控制：除非显式启用了自定义状态栏实色，否则默认透明
+                val useOpaqueCustomStatusBar =
+                    !statusBarTransparent && useCustomStatusBarColor && customStatusBarColorValue != null
+                val statusBarColor = if (useOpaqueCustomStatusBar) {
+                    customStatusBarColorValue!!.toInt()
+                } else {
+                    Color.Transparent.toArgb()
                 }
                 window.statusBarColor = statusBarColor
 
-                // 根据状态栏背景色动态设置状态栏图标颜色
-                // isAppearanceLightStatusBars = true 表示图标为深色（适用于浅色背景）
-                // isAppearanceLightStatusBars = false 表示图标为浅色（适用于深色背景）
-                insetsController?.isAppearanceLightStatusBars = !isColorLight(Color(statusBarColor))
+                // 透明状态栏时按当前深浅色主题决定图标颜色；自定义实色状态栏时按背景亮度决定
+                insetsController?.isAppearanceLightStatusBars = if (useOpaqueCustomStatusBar) {
+                    !isColorLight(Color(statusBarColor))
+                } else {
+                    !darkTheme
+                }
             }
             
             // 设置导航栏颜色（底部小白条所在的区域）

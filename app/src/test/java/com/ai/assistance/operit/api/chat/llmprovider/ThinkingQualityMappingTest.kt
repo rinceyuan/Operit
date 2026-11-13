@@ -102,4 +102,32 @@ class ThinkingQualityMappingTest {
 
         assertEquals(ThinkingQualityControl.UNSUPPORTED, mapping.control)
     }
+
+    @Test
+    fun githubCopilotAdaptsThinkingLevelsForGptGeminiAndGrok() {
+        val gpt61 = mapping(ApiProviderType.GITHUB_COPILOT, "gpt-6.1-sol")
+        val codex = mapping(ApiProviderType.GITHUB_COPILOT, "gpt-5.3-codex")
+        val grok = mapping(ApiProviderType.GITHUB_COPILOT, "grok-4.7")
+        val gemini = mapping(ApiProviderType.GITHUB_COPILOT, "gemini-4-argon")
+        val gpt4o = mapping(ApiProviderType.GITHUB_COPILOT, "gpt-4o")
+
+        assertEquals(listOf("low", "medium", "high", "xhigh", "max"), gpt61.options.map { it.id })
+        assertEquals(listOf("low", "medium", "high", "xhigh"), codex.options.map { it.id })
+        assertEquals(listOf("low", "medium", "high", "xhigh"), grok.options.map { it.id })
+        assertEquals(listOf("low", "medium", "high", "max"), gemini.options.map { it.id })
+        assertEquals(ThinkingQualityControl.UNSUPPORTED, gpt4o.control)
+    }
+
+    @Test
+    fun githubCopilotFallsBackToDefaultRulesWhenConfigThinkingRulesAreEmpty() {
+        val mapping =
+            ThinkingQualityMappingRegistry.resolve(
+                providerTypeId = ApiProviderType.GITHUB_COPILOT.name,
+                modelName = "gemini-4-argon",
+                thinkingConfigurations = "",
+            )
+
+        assertEquals(ThinkingQualityControl.LEVELS, mapping.control)
+        assertEquals(listOf("low", "medium", "high", "max"), mapping.options.map { it.id })
+    }
 }

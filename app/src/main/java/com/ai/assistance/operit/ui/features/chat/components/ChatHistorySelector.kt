@@ -101,6 +101,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import com.ai.assistance.operit.R
 import com.ai.assistance.operit.data.model.ChatHistory
@@ -1870,7 +1871,7 @@ fun ChatHistorySelector(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 16.dp)
+                .padding(horizontal = 12.dp, vertical = 6.dp)
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -1883,41 +1884,41 @@ fun ChatHistorySelector(
                 )
                 Spacer(modifier = Modifier.weight(1f))
                 Row(
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(2.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     IconButton(
                         onClick = { showSearchBox = !showSearchBox },
-                        modifier = Modifier.size(36.dp)
+                        modifier = Modifier.size(32.dp)
                     ) {
                         Icon(
                             if (showSearchBox) Icons.Default.SearchOff else Icons.Default.Search,
                             contentDescription = stringResource(R.string.search),
                             tint = if (showSearchBox) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
-                            modifier = Modifier.size(20.dp)
+                            modifier = Modifier.size(19.dp)
                         )
                     }
                     IconButton(
                         onClick = { showSettingsDialog = true },
-                        modifier = Modifier.size(36.dp)
+                        modifier = Modifier.size(32.dp)
                     ) {
                         Icon(
                             Icons.Default.Tune,
                             contentDescription = stringResource(R.string.settings),
                             tint = MaterialTheme.colorScheme.onSurface,
-                            modifier = Modifier.size(20.dp)
+                            modifier = Modifier.size(19.dp)
                         )
                     }
                     if (onBack != null) {
                         IconButton(
                             onClick = onBack,
-                            modifier = Modifier.size(36.dp)
+                            modifier = Modifier.size(32.dp)
                         ) {
                             Icon(
                                 Icons.AutoMirrored.Filled.ArrowBack,
                                 contentDescription = stringResource(R.string.back),
                                 tint = MaterialTheme.colorScheme.onSurface,
-                                modifier = Modifier.size(20.dp)
+                                modifier = Modifier.size(19.dp)
                             )
                         }
                     }
@@ -1929,8 +1930,8 @@ fun ChatHistorySelector(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                .padding(horizontal = 12.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Button(
@@ -1942,21 +1943,26 @@ fun ChatHistorySelector(
                     )
                     onNewChat(characterCardName, characterGroupId)
                 },
-                modifier = Modifier.weight(1f)
+                modifier = Modifier.weight(1f).height(36.dp),
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp)
             ) {
-                Icon(Icons.Default.Add, contentDescription = stringResource(R.string.new_chat))
-                Spacer(modifier = Modifier.width(8.dp))
-                Text(stringResource(R.string.new_chat))
+                Icon(
+                    Icons.Default.Add,
+                    contentDescription = stringResource(R.string.new_chat),
+                    modifier = Modifier.size(18.dp)
+                )
+                Spacer(modifier = Modifier.width(6.dp))
+                Text(stringResource(R.string.new_chat), fontSize = 13.5.sp)
             }
             IconButton(
                 onClick = { showNewGroupDialog = true },
-                modifier = Modifier.size(40.dp)
+                modifier = Modifier.size(34.dp)
             ) {
                 Icon(
                     Icons.Default.AddCircleOutline,
                     contentDescription = stringResource(R.string.new_group),
                     tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(24.dp)
+                    modifier = Modifier.size(22.dp)
                 )
             }
         }
@@ -1987,19 +1993,19 @@ fun ChatHistorySelector(
                 },
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp),
+                    .padding(horizontal = 12.dp),
                 singleLine = true
             )
         }
 
-        Spacer(modifier = Modifier.height(8.dp))
+        Spacer(modifier = Modifier.height(4.dp))
         var showSwipeHint by rememberLocal(key = "show_swipe_hint", defaultValue = true)
 
         if (showSwipeHint) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 4.dp)
+                    .padding(horizontal = 12.dp, vertical = 2.dp)
                     .clickable { showSwipeHint = false },
                 horizontalArrangement = Arrangement.Center,
                 verticalAlignment = Alignment.CenterVertically
@@ -2008,18 +2014,19 @@ fun ChatHistorySelector(
                     imageVector = Icons.Default.SwapHoriz,
                     contentDescription = null,
                     tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
-                    modifier = Modifier.size(16.dp)
+                    modifier = Modifier.size(14.dp)
                 )
-                Spacer(modifier = Modifier.width(8.dp))
+                Spacer(modifier = Modifier.width(6.dp))
                 Text(
                     text = stringResource(R.string.swipe_hint),
                     style = MaterialTheme.typography.bodySmall,
+                    fontSize = 11.5.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f)
                 )
             }
         }
         HorizontalDivider()
-        Spacer(modifier = Modifier.height(8.dp))
+        Spacer(modifier = Modifier.height(4.dp))
 
         Box(
             modifier = Modifier
@@ -2030,7 +2037,7 @@ fun ChatHistorySelector(
                 state = actualLazyListState,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(start = 10.dp, end = 22.dp)
+                    .padding(start = 6.dp, end = 16.dp)
             ) {
                 items(
                     items = flatItems,
@@ -2192,19 +2199,19 @@ fun ChatHistorySelector(
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(vertical = 4.dp),
+                                .padding(vertical = 2.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             if (historyDisplayMode == ChatHistoryDisplayMode.BY_CHARACTER_CARD) {
                                 Box(
                                     modifier = Modifier
-                                        .width(32.dp)
-                                        .padding(start = 16.dp, end = 8.dp)
+                                        .width(22.dp)
+                                        .padding(start = 10.dp, end = 6.dp)
                                 ) {
                                     Box(
                                         modifier = Modifier
                                             .width(2.dp)
-                                            .height(40.dp)
+                                            .height(30.dp)
                                             .align(Alignment.Center)
                                             .background(
                                                 color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.6f),
@@ -2241,19 +2248,19 @@ fun ChatHistorySelector(
                                         )
                                     },
                                 color = MaterialTheme.colorScheme.surfaceContainer,
-                                shadowElevation = 2.dp,
+                                shadowElevation = 1.dp,
                                 shape = MaterialTheme.shapes.medium
                             ) {
                                 Row(
-                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
                                     verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
                                 ) {
                                     Icon(
                                         imageVector = Icons.Default.Folder,
                                         contentDescription = null,
                                         tint = MaterialTheme.colorScheme.primary,
-                                        modifier = Modifier.clearAndSetSemantics {}
+                                        modifier = Modifier.size(18.dp).clearAndSetSemantics {}
                                     )
                                     Column(
                                         modifier = Modifier.weight(1f)
@@ -2264,6 +2271,7 @@ fun ChatHistorySelector(
                                             Text(
                                                 text = item.name,
                                                 style = MaterialTheme.typography.titleSmall,
+                                                fontSize = 13.sp,
                                                 fontWeight = FontWeight.Bold,
                                                 color = MaterialTheme.colorScheme.onSurface,
                                                 modifier = Modifier.clearAndSetSemantics {}
@@ -2281,7 +2289,7 @@ fun ChatHistorySelector(
                                     Icon(
                                         imageVector = if (collapsedGroups.contains(item.key)) Icons.Default.KeyboardArrowDown else Icons.Default.KeyboardArrowUp,
                                         contentDescription = null,
-                                        modifier = Modifier.clearAndSetSemantics {}
+                                        modifier = Modifier.size(18.dp).clearAndSetSemantics {}
                                     )
                                 }
                             }
@@ -2292,7 +2300,7 @@ fun ChatHistorySelector(
                             onSwipe = { promptDeleteChat(item.history) },
                             icon = {
                                 Icon(
-                                    modifier = Modifier.padding(16.dp),
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp).size(18.dp),
                                     imageVector = Icons.Default.Delete,
                                     contentDescription = stringResource(R.string.delete),
                                     tint = Color.White
@@ -2305,7 +2313,7 @@ fun ChatHistorySelector(
                             onSwipe = { chatToEdit = item.history },
                             icon = {
                                 Icon(
-                                    modifier = Modifier.padding(16.dp),
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp).size(18.dp),
                                     imageVector = Icons.Default.Edit,
                                     contentDescription = stringResource(R.string.edit_title),
                                     tint = Color.White
@@ -2343,19 +2351,19 @@ fun ChatHistorySelector(
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .padding(vertical = 2.dp),
+                                        .padding(vertical = 1.dp),
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     if (historyDisplayMode == ChatHistoryDisplayMode.BY_CHARACTER_CARD) {
                                         Box(
                                             modifier = Modifier
-                                                .width(32.dp)
-                                                .padding(start = 16.dp, end = 8.dp)
+                                                .width(22.dp)
+                                                .padding(start = 10.dp, end = 6.dp)
                                         ) {
                                             Box(
                                                 modifier = Modifier
                                                     .width(2.dp)
-                                                    .height(50.dp)
+                                                    .height(32.dp)
                                                     .align(Alignment.Center)
                                                     .background(
                                                         color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.6f),
@@ -2371,13 +2379,13 @@ fun ChatHistorySelector(
                                             swipeThreshold = 100.dp,
                                             modifier = Modifier
                                                 .fillMaxWidth()
-                                                .clip(MaterialTheme.shapes.medium)
+                                                .clip(RoundedCornerShape(8.dp))
                                         ) {
                                             Surface(
                                                 modifier = Modifier
                                                     .fillMaxWidth(),
                                                 color = containerColor,
-                                                shape = MaterialTheme.shapes.medium,
+                                                shape = RoundedCornerShape(8.dp),
                                                 shadowElevation = if (isDragging) 8.dp else 0.dp
                                             ) {
                                                 Box(
@@ -2389,7 +2397,7 @@ fun ChatHistorySelector(
                                                     Row(
                                                         modifier = Modifier
                                                             .fillMaxWidth()
-                                                            .padding(horizontal = 10.dp)
+                                                            .padding(horizontal = 8.dp, vertical = 6.dp)
                                                             .semantics(mergeDescendants = false) {
                                                                 contentDescription = "$titlePreview, $groupName"
                                                             }
@@ -2402,21 +2410,23 @@ fun ChatHistorySelector(
                                                         verticalAlignment = Alignment.CenterVertically
                                                     ) {
                                                         val dragDescription = stringResource(R.string.drag_item, item.history.title)
-                                                        IconButton(
+                                                        Box(
                                                             modifier = Modifier
+                                                                .size(20.dp)
                                                                 .draggableHandle()
                                                                 .semantics {
                                                                     contentDescription = dragDescription
                                                                 },
-                                                            onClick = {}
+                                                            contentAlignment = Alignment.Center
                                                         ) {
                                                             Icon(
                                                                 imageVector = Icons.Default.DragHandle,
                                                                 contentDescription = null,
-                                                                tint = contentColor
+                                                                tint = contentColor.copy(alpha = 0.65f),
+                                                                modifier = Modifier.size(16.dp)
                                                             )
                                                         }
-                                                        Spacer(modifier = Modifier.width(8.dp))
+                                                        Spacer(modifier = Modifier.width(6.dp))
                                                         Column(
                                                             modifier = Modifier
                                                                 .weight(1f)
@@ -2425,6 +2435,7 @@ fun ChatHistorySelector(
                                                             Text(
                                                                 text = item.history.title,
                                                                 style = MaterialTheme.typography.bodyMedium,
+                                                                fontSize = 13.5.sp,
                                                                 color = contentColor,
                                                                 maxLines = 1,
                                                                 overflow = TextOverflow.Ellipsis

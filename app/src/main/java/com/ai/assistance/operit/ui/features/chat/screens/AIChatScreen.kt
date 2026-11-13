@@ -23,6 +23,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Code
 import androidx.compose.material.icons.filled.CodeOff
+import androidx.compose.material.icons.filled.PictureInPicture
 import androidx.compose.material.icons.filled.Terminal
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -783,6 +784,24 @@ val actualViewModel: ChatViewModel = viewModel ?: viewModel { ChatViewModel(cont
         }
     val shouldUseGlobalImePadding = !shouldUseChatLocalImeHandling
     val hasBoundWorkspace = !currentChatView?.workspace.isNullOrBlank()
+    val isFloatingWindowActive by actualViewModel.isFloatingMode.collectAsState()
+    val typography = MaterialTheme.typography
+    val floatingWindowPermissionLauncher =
+        rememberLauncherForActivityResult(
+            contract = ActivityResultContracts.RequestPermission()
+        ) { isGranted ->
+            if (isGranted) {
+                actualViewModel.launchWindowFloatingModeAfterMicPermissionGranted(
+                    colorScheme = colorScheme,
+                    typography = typography,
+                    moveTaskToBackOnReady = true
+                )
+            } else {
+                actualViewModel.showToast(context.getString(R.string.microphone_permission_denied))
+            }
+        }
+    val launchFloatingWindow =
+        useFloatingWindowLauncher(actualViewModel, floatingWindowPermissionLauncher)
 
     SideEffect {
         if (isCurrentScreen && !embedded) {
@@ -792,13 +811,42 @@ val actualViewModel: ChatViewModel = viewModel ?: viewModel { ChatViewModel(cont
     }
 
 
-    // 当showWebView或showAiComputer状态改变时，更新TopAppBar的actions
+    // 当showWebView、showAiComputer或悬浮窗状态改变时，更新TopAppBar的actions
     // 使用DisposableEffect确保当AIChatScreen离开组合时，actions被清空
-    LaunchedEffect(isCurrentScreen, embedded, showWebView, showAiComputer, isWorkspacePreparing, appBarContentColor, hasBoundWorkspace) {
+    LaunchedEffect(
+        isCurrentScreen,
+        embedded,
+        showWebView,
+        showAiComputer,
+        isWorkspacePreparing,
+        appBarContentColor,
+        hasBoundWorkspace,
+        isFloatingWindowActive,
+        chatHeaderPipIconColor
+    ) {
         if (isCurrentScreen && !embedded) {
             setTopBarActions {
+                // 缩小悬浮窗模式切换按钮（从第二行移至第一行右上角）
+                IconButton(
+                        modifier = Modifier.size(36.dp),
+                        onClick = launchFloatingWindow
+                ) {
+                    Icon(
+                            imageVector = Icons.Default.PictureInPicture,
+                            contentDescription =
+                                if (isFloatingWindowActive) stringResource(R.string.close_floating_window)
+                                else stringResource(R.string.open_floating_window),
+                            modifier = Modifier.size(20.dp),
+                            tint =
+                                chatHeaderPipIconColor?.let { Color(it) }
+                                    ?: if (isFloatingWindowActive) MaterialTheme.colorScheme.primary
+                                    else appBarContentColor
+                    )
+                }
+
                 // AI电脑模式切换按钮
                 IconButton(
+                        modifier = Modifier.size(36.dp),
                         enabled = !isWorkspacePreparing,
                         onClick = {
                             actualViewModel.onAiComputerButtonClick()
@@ -807,6 +855,7 @@ val actualViewModel: ChatViewModel = viewModel ?: viewModel { ChatViewModel(cont
                     Icon(
                             imageVector = Icons.Default.Terminal,
                             contentDescription = stringResource(R.string.ai_computer),
+                            modifier = Modifier.size(20.dp),
                             tint =
                             if (showAiComputer) MaterialTheme.colorScheme.primaryContainer
                             else appBarContentColor
@@ -815,6 +864,7 @@ val actualViewModel: ChatViewModel = viewModel ?: viewModel { ChatViewModel(cont
 
                 // Web开发模式切换按钮
                 IconButton(
+                        modifier = Modifier.size(36.dp),
                         enabled = !isWorkspacePreparing,
                         onClick = {
                             actualViewModel.onWorkspaceButtonClick()
@@ -834,6 +884,7 @@ val actualViewModel: ChatViewModel = viewModel ?: viewModel { ChatViewModel(cont
                                 contentDescription =
                                 if (hasBoundWorkspace) stringResource(R.string.workspace)
                                 else stringResource(R.string.setup_workspace),
+                                modifier = Modifier.size(20.dp),
                                 tint =
                                 if (showWebView) MaterialTheme.colorScheme.primaryContainer
                                 else appBarContentColor
