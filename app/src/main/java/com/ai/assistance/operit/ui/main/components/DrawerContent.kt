@@ -42,6 +42,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -238,13 +239,14 @@ fun DrawerContent(
                 drawerState.currentValue == DrawerValue.Open ||
                         drawerState.targetValue == DrawerValue.Open
         val isDarkTheme = isAnnualReportDark()
+        val configuration = LocalConfiguration.current
+        val isLandscape = configuration.screenWidthDp > configuration.screenHeightDp
 
         Column(
                 modifier =
                         Modifier.fillMaxHeight()
                                 .padding(
                                         top = resolvedTopContentPadding,
-                                        end = 8.dp,
                                         bottom = bottomInset
                                 )
         ) {
@@ -261,6 +263,7 @@ fun DrawerContent(
                                 appearance = appearance,
                                 isDrawerVisible = isDrawerVisible,
                                 isDarkTheme = isDarkTheme,
+                                isLandscape = isLandscape,
                                 navItems = primaryNavItems,
                                 activePackageCount = activePackageCount,
                                 workflowCount = workflowCount,
@@ -268,19 +271,20 @@ fun DrawerContent(
                                 onNavItemClick = handleNavItemClick,
                                 onNavigationEntryClick = handleNavigationEntryClick
                         )
-                        Spacer(modifier = Modifier.height(16.dp))
+                        Spacer(modifier = Modifier.height(if (isLandscape) 6.dp else 10.dp))
                 }
 
                 HorizontalDivider(
-                        modifier = Modifier.padding(horizontal = 20.dp),
+                        modifier = Modifier.padding(horizontal = 10.dp),
                         thickness = 0.5.dp,
                         color = appearance.dividerColor.copy(alpha = 0.5f)
                 )
-                Spacer(modifier = Modifier.height(8.dp))
+                Spacer(modifier = Modifier.height(if (isLandscape) 4.dp else 6.dp))
 
                 DrawerBottomShortcutRow(
                         selectedItem = selectedItem,
                         appearance = appearance,
+                        isLandscape = isLandscape,
                         onNavItemClick = handleNavItemClick
                 )
         }
@@ -298,19 +302,25 @@ fun CollapsedDrawerContent(
         onScreenSelected: (Screen) -> Unit,
         onNavigationEntrySelected: (NavigationEntrySpec) -> Unit
 ) {
+        val configuration = LocalConfiguration.current
+        val isLandscape = configuration.screenWidthDp > configuration.screenHeightDp
+        val buttonSize = if (isLandscape) 36.dp else 40.dp
+        val iconSize = if (isLandscape) 20.dp else 22.dp
+        val itemVerticalPadding = if (isLandscape) 4.dp else 6.dp
+
         Column(
                 modifier =
                         Modifier.fillMaxHeight()
                                 .fillMaxWidth()
                                 .verticalScroll(rememberScrollState())
-                                .padding(vertical = 16.dp),
+                                .padding(vertical = if (isLandscape) 8.dp else 12.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
         ) {
-                Spacer(modifier = Modifier.height(8.dp))
+                Spacer(modifier = Modifier.height(4.dp))
 
                 Surface(
                         modifier =
-                                Modifier.size(44.dp)
+                                Modifier.size(buttonSize)
                                         .liquidGlass(
                                                 enabled = appearance.buttonLiquidGlassEnabled,
                                                 shape = CircleShape,
@@ -332,17 +342,17 @@ fun CollapsedDrawerContent(
                                                 else Icons.Default.WifiOff,
                                         contentDescription = stringResource(id = R.string.network_status_label),
                                         tint = appearance.statusAvailableColor,
-                                        modifier = Modifier.size(24.dp)
+                                        modifier = Modifier.size(iconSize)
                                 )
                         }
                 }
 
-                Spacer(modifier = Modifier.height(16.dp))
+                Spacer(modifier = Modifier.height(if (isLandscape) 8.dp else 12.dp))
                 HorizontalDivider(
                         modifier = Modifier.fillMaxWidth(0.6f),
                         color = appearance.dividerColor
                 )
-                Spacer(modifier = Modifier.height(16.dp))
+                Spacer(modifier = Modifier.height(if (isLandscape) 8.dp else 12.dp))
 
                 for (item in navItems) {
                         val selectedGlassOverlayColor =
@@ -353,8 +363,8 @@ fun CollapsedDrawerContent(
                                 }
                         Surface(
                                 modifier =
-                                        Modifier.padding(vertical = 8.dp)
-                                                .size(44.dp)
+                                        Modifier.padding(vertical = itemVerticalPadding)
+                                                .size(buttonSize)
                                                 .liquidGlass(
                                                         enabled = appearance.buttonLiquidGlassEnabled,
                                                         shape = CircleShape,
@@ -392,19 +402,19 @@ fun CollapsedDrawerContent(
                                                         } else {
                                                                 appearance.itemColor
                                                         },
-                                                modifier = Modifier.size(24.dp)
+                                                modifier = Modifier.size(iconSize)
                                         )
                                 }
                         }
                 }
 
                 if (pluginEntries.isNotEmpty()) {
-                        Spacer(modifier = Modifier.height(12.dp))
+                        Spacer(modifier = Modifier.height(8.dp))
                         HorizontalDivider(
                                 modifier = Modifier.fillMaxWidth(0.45f),
                                 color = appearance.dividerColor
                         )
-                        Spacer(modifier = Modifier.height(12.dp))
+                        Spacer(modifier = Modifier.height(8.dp))
                         pluginEntries.forEach { entry ->
                                 val selectedGlassOverlayColor =
                                         if (selectedRouteId == entry.routeId) {
@@ -414,8 +424,8 @@ fun CollapsedDrawerContent(
                                         }
                                 Surface(
                                         modifier =
-                                                Modifier.padding(vertical = 8.dp)
-                                                        .size(44.dp)
+                                                Modifier.padding(vertical = itemVerticalPadding)
+                                                        .size(buttonSize)
                                                         .liquidGlass(
                                                                 enabled = appearance.buttonLiquidGlassEnabled,
                                                                 shape = CircleShape,
@@ -446,14 +456,14 @@ fun CollapsedDrawerContent(
                                                                 } else {
                                                                         appearance.itemColor
                                                                 },
-                                                        modifier = Modifier.size(24.dp)
+                                                        modifier = Modifier.size(iconSize)
                                                 )
                                         }
                                 }
                         }
                 }
 
-                Spacer(modifier = Modifier.height(16.dp))
+                Spacer(modifier = Modifier.height(8.dp))
         }
 }
 
@@ -468,6 +478,7 @@ private fun NewSidebarTopContent(
         appearance: NavigationDrawerAppearance,
         isDrawerVisible: Boolean,
         isDarkTheme: Boolean,
+        isLandscape: Boolean,
         navItems: List<NavItem>,
         activePackageCount: Int,
         workflowCount: Int,
@@ -475,7 +486,7 @@ private fun NewSidebarTopContent(
         onNavItemClick: (NavItem) -> Unit,
         onNavigationEntryClick: (NavigationEntrySpec) -> Unit
 ) {
-        Spacer(modifier = Modifier.height(24.dp))
+        Spacer(modifier = Modifier.height(if (isLandscape) 6.dp else 10.dp))
 
         SidebarInfoCard(
                 brandName = brandName,
@@ -483,16 +494,17 @@ private fun NewSidebarTopContent(
                 networkType = networkType,
                 appearance = appearance,
                 isDrawerVisible = isDrawerVisible,
-                isDarkTheme = isDarkTheme
+                isDarkTheme = isDarkTheme,
+                isLandscape = isLandscape
         )
 
-        Spacer(modifier = Modifier.height(14.dp))
+        Spacer(modifier = Modifier.height(if (isLandscape) 8.dp else 10.dp))
 
         Row(
                 modifier =
                         Modifier.fillMaxWidth()
-                                .padding(horizontal = 12.dp),
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                .padding(horizontal = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(5.dp)
         ) {
                 SidebarQuickActionCard(
                         modifier = Modifier.weight(1f),
@@ -501,6 +513,7 @@ private fun NewSidebarTopContent(
                         badgeText = activePackageCount.toString(),
                         selected = selectedItem == NavItem.Packages,
                         appearance = appearance,
+                        isLandscape = isLandscape,
                         onClick = { onNavItemClick(NavItem.Packages) }
                 )
                 SidebarQuickActionCard(
@@ -510,6 +523,7 @@ private fun NewSidebarTopContent(
                         badgeText = stringResource(id = permissionStatus.badgeTextResId),
                         selected = selectedItem == NavItem.ShizukuCommands,
                         appearance = appearance,
+                        isLandscape = isLandscape,
                         onClick = { onNavItemClick(NavItem.ShizukuCommands) }
                 )
                 SidebarQuickActionCard(
@@ -519,21 +533,22 @@ private fun NewSidebarTopContent(
                         badgeText = workflowCount.toString(),
                         selected = selectedItem == NavItem.Workflow,
                         appearance = appearance,
+                        isLandscape = isLandscape,
                         onClick = { onNavItemClick(NavItem.Workflow) }
                 )
         }
 
-        Spacer(modifier = Modifier.height(14.dp))
+        Spacer(modifier = Modifier.height(if (isLandscape) 8.dp else 10.dp))
 
         Text(
                 text = stringResource(id = R.string.nav_group_ai_features),
-                style = MaterialTheme.typography.titleSmall,
+                style = MaterialTheme.typography.labelLarge,
                 color = appearance.titleColor.copy(alpha = 0.82f),
                 fontWeight = FontWeight.SemiBold,
-                modifier = Modifier.padding(start = 28.dp, end = 20.dp, bottom = 2.dp)
+                modifier = Modifier.padding(start = 12.dp, end = 12.dp, bottom = 2.dp)
         )
 
-        Spacer(modifier = Modifier.height(6.dp))
+        Spacer(modifier = Modifier.height(2.dp))
 
         navItems.forEach { item ->
                 CompactNavigationDrawerItem(
@@ -545,15 +560,15 @@ private fun NewSidebarTopContent(
                 )
         }
         if (pluginEntries.isNotEmpty()) {
-                Spacer(modifier = Modifier.height(14.dp))
+                Spacer(modifier = Modifier.height(if (isLandscape) 8.dp else 10.dp))
                 Text(
                         text = stringResource(id = R.string.nav_group_plugins),
-                        style = MaterialTheme.typography.titleSmall,
+                        style = MaterialTheme.typography.labelLarge,
                         color = appearance.titleColor.copy(alpha = 0.82f),
                         fontWeight = FontWeight.SemiBold,
-                        modifier = Modifier.padding(start = 28.dp, end = 20.dp, bottom = 2.dp)
+                        modifier = Modifier.padding(start = 12.dp, end = 12.dp, bottom = 2.dp)
                 )
-                Spacer(modifier = Modifier.height(6.dp))
+                Spacer(modifier = Modifier.height(2.dp))
                 pluginEntries.forEach { entry ->
                         CompactNavigationDrawerItem(
                                 icon = entry.icon,
@@ -573,70 +588,130 @@ private fun SidebarInfoCard(
         networkType: String,
         appearance: NavigationDrawerAppearance,
         isDrawerVisible: Boolean,
-        isDarkTheme: Boolean
+        isDarkTheme: Boolean,
+        isLandscape: Boolean
 ) {
         // 解锁时刻之前入口不出现，头部版面和没有年度报告时一致。判断依赖当前时间，所以随抽屉开合重算：
         // 只算一次的话，应用常驻着跨过解锁时刻，入口要等进程重建才会出现。
         val annualReportUnlocked = remember(isDrawerVisible) { AnnualReportEdition.isUnlocked() }
         // 品牌名和网络状态在左，年度报告入口徽章占据右侧的剩余空间。
         Row(
-                modifier = Modifier.fillMaxWidth().padding(start = 20.dp, end = 4.dp, top = 2.dp, bottom = 2.dp),
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 2.dp),
                 verticalAlignment = Alignment.CenterVertically
         ) {
-                Column(
-                        modifier = Modifier.padding(vertical = 4.dp)
-                ) {
-                        Text(
-                                text = brandName,
-                                style = MaterialTheme.typography.titleLarge.copy(
-                                        letterSpacing = 0.5.sp
-                                ),
-                                color = appearance.titleColor,
-                                fontWeight = FontWeight.Bold
-                        )
-                        Spacer(modifier = Modifier.height(10.dp))
-                        Surface(
-                                shape = RoundedCornerShape(50),
-                                color = appearance.statusAvailableColor.copy(alpha = 0.12f)
+                if (isLandscape && !annualReportUnlocked) {
+                        Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
                         ) {
-                                Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                                Text(
+                                        text = brandName,
+                                        style = MaterialTheme.typography.titleMedium.copy(
+                                                fontSize = 16.sp,
+                                                letterSpacing = 0.3.sp
+                                        ),
+                                        color = appearance.titleColor,
+                                        fontWeight = FontWeight.Bold,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                )
+                                Surface(
+                                        shape = RoundedCornerShape(50),
+                                        color = appearance.statusAvailableColor.copy(alpha = 0.12f)
                                 ) {
-                                        Box(
-                                                modifier = Modifier
-                                                        .size(6.dp)
-                                                        .clip(CircleShape)
-                                                        .background(
-                                                                if (isNetworkAvailable) Color(0xFF4CAF50)
-                                                                else Color(0xFFEF5350)
-                                                        )
-                                        )
-                                        Spacer(modifier = Modifier.width(6.dp))
-                                        Icon(
-                                                imageVector =
-                                                        if (isNetworkAvailable) Icons.Default.Wifi else Icons.Default.WifiOff,
-                                                contentDescription = stringResource(id = R.string.network_status_label),
-                                                tint = appearance.statusAvailableColor,
-                                                modifier = Modifier.size(14.dp)
-                                        )
-                                        Spacer(modifier = Modifier.width(4.dp))
-                                        Text(
-                                                text = networkType,
-                                                style = MaterialTheme.typography.labelMedium,
-                                                color = appearance.statusAvailableColor,
-                                                fontWeight = FontWeight.Medium
-                                        )
+                                        Row(
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                                        ) {
+                                                Box(
+                                                        modifier = Modifier
+                                                                .size(5.dp)
+                                                                .clip(CircleShape)
+                                                                .background(
+                                                                        if (isNetworkAvailable) Color(0xFF4CAF50)
+                                                                        else Color(0xFFEF5350)
+                                                                )
+                                                )
+                                                Spacer(modifier = Modifier.width(4.dp))
+                                                Icon(
+                                                        imageVector =
+                                                                if (isNetworkAvailable) Icons.Default.Wifi else Icons.Default.WifiOff,
+                                                        contentDescription = stringResource(id = R.string.network_status_label),
+                                                        tint = appearance.statusAvailableColor,
+                                                        modifier = Modifier.size(12.dp)
+                                                )
+                                                Spacer(modifier = Modifier.width(3.dp))
+                                                Text(
+                                                        text = networkType,
+                                                        style = MaterialTheme.typography.labelSmall,
+                                                        color = appearance.statusAvailableColor,
+                                                        fontWeight = FontWeight.Medium,
+                                                        maxLines = 1
+                                                )
+                                        }
                                 }
                         }
-                }
-                if (annualReportUnlocked) {
-                        Spacer(modifier = Modifier.width(8.dp))
-                        AnnualReportEntryBadge(
-                                active = isDrawerVisible,
-                                dark = isDarkTheme,
-                                modifier = Modifier.weight(1f).height(86.dp)
-                        )
+                } else {
+                        Column(
+                                modifier = Modifier.padding(vertical = 2.dp)
+                        ) {
+                                Text(
+                                        text = brandName,
+                                        style = MaterialTheme.typography.titleMedium.copy(
+                                                fontSize = 18.sp,
+                                                letterSpacing = 0.3.sp
+                                        ),
+                                        color = appearance.titleColor,
+                                        fontWeight = FontWeight.Bold,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                )
+                                Spacer(modifier = Modifier.height(6.dp))
+                                Surface(
+                                        shape = RoundedCornerShape(50),
+                                        color = appearance.statusAvailableColor.copy(alpha = 0.12f)
+                                ) {
+                                        Row(
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                                        ) {
+                                                Box(
+                                                        modifier = Modifier
+                                                                .size(5.dp)
+                                                                .clip(CircleShape)
+                                                                .background(
+                                                                        if (isNetworkAvailable) Color(0xFF4CAF50)
+                                                                        else Color(0xFFEF5350)
+                                                                )
+                                                )
+                                                Spacer(modifier = Modifier.width(5.dp))
+                                                Icon(
+                                                        imageVector =
+                                                                if (isNetworkAvailable) Icons.Default.Wifi else Icons.Default.WifiOff,
+                                                        contentDescription = stringResource(id = R.string.network_status_label),
+                                                        tint = appearance.statusAvailableColor,
+                                                        modifier = Modifier.size(13.dp)
+                                                )
+                                                Spacer(modifier = Modifier.width(4.dp))
+                                                Text(
+                                                        text = networkType,
+                                                        style = MaterialTheme.typography.labelSmall,
+                                                        color = appearance.statusAvailableColor,
+                                                        fontWeight = FontWeight.Medium,
+                                                        maxLines = 1
+                                                )
+                                        }
+                                }
+                        }
+                        if (annualReportUnlocked) {
+                                Spacer(modifier = Modifier.width(6.dp))
+                                AnnualReportEntryBadge(
+                                        active = isDrawerVisible,
+                                        dark = isDarkTheme,
+                                        modifier = Modifier.weight(1f).height(if (isLandscape) 64.dp else 72.dp)
+                                )
+                        }
                 }
         }
 }
@@ -649,9 +724,11 @@ private fun SidebarQuickActionCard(
         badgeText: String,
         selected: Boolean,
         appearance: NavigationDrawerAppearance,
+        isLandscape: Boolean,
         onClick: () -> Unit
 ) {
-        val itemShape = RoundedCornerShape(12.dp)
+        val cardHeight = if (isLandscape) 52.dp else 60.dp
+        val itemShape = RoundedCornerShape(10.dp)
         val selectedGlassOverlayColor =
                 if (selected) {
                         appearance.selectedContainerColor.copy(alpha = 0.18f)
@@ -661,7 +738,7 @@ private fun SidebarQuickActionCard(
         val accentColor = appearance.selectedContentColor
         Surface(
                 modifier =
-                        modifier.height(76.dp)
+                        modifier.height(cardHeight)
                                 .liquidGlass(
                                         enabled = appearance.buttonLiquidGlassEnabled,
                                         shape = itemShape,
@@ -685,14 +762,14 @@ private fun SidebarQuickActionCard(
                         },
                 shape = itemShape
         ) {
-                Box(modifier = Modifier.fillMaxWidth().height(76.dp)) {
+                Box(modifier = Modifier.fillMaxWidth().height(cardHeight)) {
                         if (selected) {
                                 Box(
                                         modifier = Modifier
                                                 .align(Alignment.BottomCenter)
                                                 .fillMaxWidth(0.5f)
                                                 .height(2.dp)
-                                                .padding(bottom = 4.dp)
+                                                .padding(bottom = 3.dp)
                                                 .clip(RoundedCornerShape(2.dp))
                                                 .background(accentColor.copy(alpha = 0.7f))
                                 )
@@ -703,12 +780,16 @@ private fun SidebarQuickActionCard(
                                 selected = selected,
                                 modifier = Modifier
                                         .align(Alignment.TopEnd)
-                                        .padding(top = 6.dp, end = 6.dp)
+                                        .padding(top = 3.dp, end = 3.dp)
                         )
                         Column(
                                 modifier = Modifier
-                                        .align(Alignment.Center)
-                                        .padding(horizontal = 4.dp),
+                                        .align(Alignment.BottomCenter)
+                                        .padding(
+                                                start = 2.dp,
+                                                end = 2.dp,
+                                                bottom = if (isLandscape) 4.dp else 6.dp
+                                        ),
                                 horizontalAlignment = Alignment.CenterHorizontally,
                                 verticalArrangement = Arrangement.Center
                         ) {
@@ -718,13 +799,14 @@ private fun SidebarQuickActionCard(
                                         tint =
                                                 if (selected) appearance.selectedContentColor
                                                 else appearance.itemColor,
-                                        modifier = Modifier.size(20.dp)
+                                        modifier = Modifier.size(if (isLandscape) 16.dp else 18.dp)
                                 )
-                                Spacer(modifier = Modifier.height(6.dp))
+                                Spacer(modifier = Modifier.height(if (isLandscape) 2.dp else 3.dp))
                                 Text(
                                         text = label,
-                                        style = MaterialTheme.typography.labelMedium.copy(
-                                                letterSpacing = 0.2.sp
+                                        style = MaterialTheme.typography.labelSmall.copy(
+                                                fontSize = 11.sp,
+                                                letterSpacing = 0.sp
                                         ),
                                         fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
                                         color =
@@ -759,12 +841,14 @@ private fun SidebarQuickActionBadge(
                 Text(
                         text = text,
                         style = MaterialTheme.typography.labelSmall.copy(
-                                letterSpacing = 0.3.sp
+                                fontSize = 9.sp,
+                                lineHeight = 11.sp,
+                                letterSpacing = 0.sp
                         ),
                         color =
                                 if (selected) appearance.selectedContentColor
                                 else appearance.titleColor.copy(alpha = 0.8f),
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                        modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp),
                         fontWeight = FontWeight.SemiBold,
                         textAlign = TextAlign.Center
                 )
@@ -775,11 +859,17 @@ private fun SidebarQuickActionBadge(
 private fun DrawerBottomShortcutRow(
         selectedItem: NavItem?,
         appearance: NavigationDrawerAppearance,
+        isLandscape: Boolean,
         onNavItemClick: (NavItem) -> Unit
 ) {
         Row(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(
+                                horizontal = 8.dp,
+                                vertical = if (isLandscape) 4.dp else 6.dp
+                        ),
+                horizontalArrangement = Arrangement.spacedBy(5.dp),
                 verticalAlignment = Alignment.CenterVertically
         ) {
                 BottomShortcutDrawerItem(
@@ -787,6 +877,7 @@ private fun DrawerBottomShortcutRow(
                         item = NavItem.About,
                         selected = selectedItem == NavItem.About,
                         appearance = appearance,
+                        isLandscape = isLandscape,
                         onClick = { onNavItemClick(NavItem.About) }
                 )
                 BottomShortcutDrawerItem(
@@ -794,6 +885,7 @@ private fun DrawerBottomShortcutRow(
                         item = NavItem.Help,
                         selected = selectedItem == NavItem.Help,
                         appearance = appearance,
+                        isLandscape = isLandscape,
                         onClick = { onNavItemClick(NavItem.Help) }
                 )
                 BottomShortcutDrawerItem(
@@ -801,6 +893,7 @@ private fun DrawerBottomShortcutRow(
                         item = NavItem.Settings,
                         selected = selectedItem == NavItem.Settings,
                         appearance = appearance,
+                        isLandscape = isLandscape,
                         onClick = { onNavItemClick(NavItem.Settings) }
                 )
         }
@@ -812,9 +905,11 @@ private fun BottomShortcutDrawerItem(
         item: NavItem,
         selected: Boolean,
         appearance: NavigationDrawerAppearance,
+        isLandscape: Boolean,
         onClick: () -> Unit
 ) {
-        val itemShape = RoundedCornerShape(14.dp)
+        val cardHeight = if (isLandscape) 46.dp else 54.dp
+        val itemShape = RoundedCornerShape(10.dp)
         val selectedGlassOverlayColor =
                 if (selected) {
                         appearance.selectedContainerColor.copy(alpha = 0.18f)
@@ -826,7 +921,7 @@ private fun BottomShortcutDrawerItem(
         Surface(
                 modifier =
                         modifier
-                                .height(68.dp)
+                                .height(cardHeight)
                                 .liquidGlass(
                                         enabled = appearance.buttonLiquidGlassEnabled,
                                         shape = itemShape,
@@ -857,13 +952,15 @@ private fun BottomShortcutDrawerItem(
                                                 .align(Alignment.TopCenter)
                                                 .fillMaxWidth(0.4f)
                                                 .height(2.5.dp)
-                                                .padding(top = 4.dp)
+                                                .padding(top = 3.dp)
                                                 .clip(RoundedCornerShape(2.dp))
                                                 .background(accentColor.copy(alpha = 0.7f))
                                 )
                         }
                         Column(
-                                modifier = Modifier.fillMaxSize().padding(horizontal = 6.dp, vertical = 8.dp),
+                                modifier = Modifier
+                                        .fillMaxSize()
+                                        .padding(horizontal = 2.dp, vertical = 4.dp),
                                 horizontalAlignment = Alignment.CenterHorizontally,
                                 verticalArrangement = Arrangement.Center
                         ) {
@@ -873,13 +970,15 @@ private fun BottomShortcutDrawerItem(
                                         tint =
                                                 if (selected) appearance.selectedContentColor
                                                 else appearance.itemColor,
-                                        modifier = Modifier.size(20.dp)
+                                        modifier = Modifier.size(if (isLandscape) 16.dp else 18.dp)
                                 )
-                                Spacer(modifier = Modifier.height(5.dp))
+                                Spacer(modifier = Modifier.height(if (isLandscape) 2.dp else 3.dp))
                                 Text(
                                         text = stringResource(id = item.titleResId),
                                         style = MaterialTheme.typography.labelSmall.copy(
-                                                letterSpacing = 0.1.sp
+                                                fontSize = 10.5.sp,
+                                                lineHeight = 12.sp,
+                                                letterSpacing = 0.sp
                                         ),
                                         fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
                                         textAlign = TextAlign.Center,

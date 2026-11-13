@@ -19,8 +19,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.ai.assistance.operit.ui.theme.liquidGlass
 
 /** Displays a header in the navigation drawer */
@@ -28,10 +31,10 @@ import com.ai.assistance.operit.ui.theme.liquidGlass
 fun NavigationDrawerItemHeader(title: String, appearance: NavigationDrawerAppearance) {
     Text(
             text = title,
-            style = MaterialTheme.typography.titleSmall,
+            style = MaterialTheme.typography.labelLarge,
             color = appearance.titleColor,
             fontWeight = FontWeight.Bold,
-            modifier = Modifier.padding(start = 28.dp, top = 16.dp, bottom = 8.dp)
+            modifier = Modifier.padding(start = 14.dp, top = 10.dp, bottom = 4.dp)
     )
 }
 
@@ -44,6 +47,8 @@ fun CompactNavigationDrawerItem(
         appearance: NavigationDrawerAppearance,
         onClick: () -> Unit
 ) {
+    val configuration = LocalConfiguration.current
+    val isLandscape = configuration.screenWidthDp > configuration.screenHeightDp
     val itemShape = MaterialTheme.shapes.small
     val glassBaseColor = appearance.buttonContainerColor
     val selectedGlassOverlayColor =
@@ -55,8 +60,11 @@ fun CompactNavigationDrawerItem(
     Surface(
             modifier =
                     Modifier.fillMaxWidth()
-                            .padding(horizontal = 12.dp, vertical = 4.dp)
-                            .height(40.dp)
+                            .padding(
+                                    horizontal = 8.dp,
+                                    vertical = if (isLandscape) 2.dp else 3.dp
+                            )
+                            .height(if (isLandscape) 34.dp else 38.dp)
                             .liquidGlass(
                                     enabled = appearance.buttonLiquidGlassEnabled,
                                     shape = itemShape,
@@ -81,7 +89,7 @@ fun CompactNavigationDrawerItem(
             shape = itemShape
     ) {
         Row(
-                modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp),
+                modifier = Modifier.fillMaxSize().padding(horizontal = 10.dp),
                 verticalAlignment = Alignment.CenterVertically
         ) {
             Icon(
@@ -90,18 +98,20 @@ fun CompactNavigationDrawerItem(
                     tint =
                             if (selected) appearance.selectedContentColor
                             else appearance.itemColor,
-                    modifier = Modifier.size(20.dp)
+                    modifier = Modifier.size(if (isLandscape) 17.dp else 18.dp)
             )
 
-            Spacer(modifier = Modifier.width(12.dp))
+            Spacer(modifier = Modifier.width(8.dp))
 
             Text(
                     text = label,
-                    style = MaterialTheme.typography.bodyMedium,
+                    style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp),
                     fontWeight = if (selected) FontWeight.Medium else FontWeight.Normal,
                     color =
                             if (selected) appearance.selectedContentColor
-                            else appearance.itemColor
+                            else appearance.itemColor,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
             )
         }
     }

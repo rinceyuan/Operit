@@ -266,7 +266,6 @@ fun PhoneLayout(
                 Surface(
                         modifier =
                                 Modifier.width(drawerWidth)
-                                        .padding(top = drawerTopInset)
                                         .fillMaxHeight()
                                         .graphicsLayer {
                                                 translationX = drawerOffset.toPx()
@@ -300,7 +299,7 @@ fun PhoneLayout(
                                 isNetworkAvailable = isNetworkAvailable,
                                 networkType = networkType,
                                 appearance = drawerAppearance,
-                                topContentPadding = 0.dp,
+                                topContentPadding = drawerTopInset,
                                 scope = scope,
                                 drawerState = drawerState,
                                 onScreenSelected = onDrawerItemSelected,

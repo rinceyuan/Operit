@@ -379,11 +379,18 @@ fun OperitApp(
 
     // Tablet mode sidebar state
     var isTabletSidebarExpanded by remember { mutableStateOf(false) }
-    var tabletSidebarWidth by remember { mutableStateOf(280.dp) } // 侧边栏默认宽度
-    val collapsedTabletSidebarWidth = 64.dp // 收起时的宽度
+    val collapsedTabletSidebarWidth = 52.dp // 收起时的宽度
 
     // Device screen size calculation
     val screenWidthDp = configuration.screenWidthDp
+    val screenHeightDp = configuration.screenHeightDp
+    val isLandscape = screenWidthDp > screenHeightDp
+    val tabletSidebarWidth =
+        if (isLandscape) {
+            minOf((screenWidthDp * 0.32f).dp, 240.dp)
+        } else {
+            (screenWidthDp * 0.5f).dp
+        }
 
     // Determine if using tablet layout based on screen width
     // Using Material Design 3 guidelines:
@@ -467,8 +474,8 @@ fun OperitApp(
         }
     }
 
-    // Calculate drawer width for phone mode
-    val drawerWidth = (screenWidthDp * 0.75).dp // Drawer width is 3/4 of screen width
+    // Calculate drawer width for phone mode (50% of screen width)
+    val drawerWidth = (screenWidthDp * 0.5f).dp
 
     // Main app container
     Box(modifier = Modifier.fillMaxSize().background(Color.Transparent)) {
