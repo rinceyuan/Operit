@@ -1,7 +1,6 @@
 package com.ai.assistance.operit.api.chat.llmprovider
 
 import android.content.Context
-import com.ai.assistance.operit.data.collects.ModelThinkingConfigDefaults
 import com.ai.assistance.operit.data.model.ApiProviderType
 import com.ai.assistance.operit.data.model.ModelParameter
 import com.ai.assistance.operit.data.model.ParameterCategory
@@ -71,10 +70,7 @@ internal object ThinkingQualityMappingRegistry {
     ): ThinkingQualityMapping {
         // The JSON array order is the user-visible priority order: the first enabled rule
         // matching provider, model, and endpoint wins, and later rules are not evaluated.
-        val effectiveThinkingConfigurations =
-            thinkingConfigurations.trim().takeIf { it.isNotEmpty() && it != "[]" }
-                ?: ModelThinkingConfigDefaults.forProvider(providerTypeId)
-        return parseRules(effectiveThinkingConfigurations)
+        return parseRules(thinkingConfigurations)
             .firstOrNull { it.matches(providerTypeId, modelName, apiEndpoint) }
             ?.toMapping()
             ?: ThinkingQualityMapping.unsupported()

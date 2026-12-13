@@ -119,15 +119,17 @@ class ThinkingQualityMappingTest {
     }
 
     @Test
-    fun githubCopilotFallsBackToDefaultRulesWhenConfigThinkingRulesAreEmpty() {
-        val mapping =
-            ThinkingQualityMappingRegistry.resolve(
-                providerTypeId = ApiProviderType.GITHUB_COPILOT.name,
-                modelName = "gemini-4-argon",
-                thinkingConfigurations = "",
-            )
+    fun emptyConfigThinkingRulesDisableThinkingControls() {
+        // 规则由配置决定：空规则表示不发送思考参数，不能在解析时替换成内置默认规则。
+        for (rules in listOf("", "[]")) {
+            val mapping =
+                ThinkingQualityMappingRegistry.resolve(
+                    providerTypeId = ApiProviderType.GITHUB_COPILOT.name,
+                    modelName = "gemini-4-argon",
+                    thinkingConfigurations = rules,
+                )
 
-        assertEquals(ThinkingQualityControl.LEVELS, mapping.control)
-        assertEquals(listOf("low", "medium", "high", "max"), mapping.options.map { it.id })
+            assertEquals(ThinkingQualityControl.UNSUPPORTED, mapping.control)
+        }
     }
 }

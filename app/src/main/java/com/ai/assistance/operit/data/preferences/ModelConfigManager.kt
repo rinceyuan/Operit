@@ -36,7 +36,7 @@ import org.json.JSONObject
 private val Context.modelConfigDataStore: DataStore<Preferences> by
         versionedPreferencesDataStore(
                 name = "model_configs",
-                currentVersion = 4,
+                currentVersion = 5,
         ) { appContext ->
             preferenceSchemaMigration { version, preferences ->
                 when (version) {
@@ -44,6 +44,7 @@ private val Context.modelConfigDataStore: DataStore<Preferences> by
                     1 -> ModelConfigManager.migratePreferencesFromVersionOne(preferences)
                     2 -> ModelConfigManager.migratePreferencesFromVersionTwo(preferences)
                     3 -> ModelConfigManager.migratePreferencesFromVersionThree(preferences)
+                    4 -> ModelConfigManager.migratePreferencesFromVersionFour(preferences)
                     else -> missingPreferencesSchemaMigration(version)
                 }
             }
@@ -315,6 +316,51 @@ class ModelConfigManager(
             }
         }
 
+        /**
+         * Version 4 之前 GitHub Copilot 没有内置思考规则，此前创建的 Copilot 配置保存的是空规则与空档位。
+         * 补写内置规则，并把档位校正为该配置当前模型的有效档位；否则开启思考时找不到档位而请求失败。
+         */
+        internal fun migratePreferencesFromVersionFour(preferences: MutablePreferences) {
+            val configIds = preferences[CONFIG_LIST_KEY]?.let { json.decodeFromString<List<String>>(it) }
+                    ?: emptyList()
+
+            configIds.forEach { configId ->
+                val configKey = stringPreferencesKey("config_${configId}")
+                val configJson = preferences[configKey] ?: return@forEach
+                val config = json.decodeFromString<ModelConfigData>(configJson)
+                if (!config.apiProviderTypeId.equals(ApiProviderType.GITHUB_COPILOT.name, ignoreCase = true)) {
+                    return@forEach
+                }
+
+                val currentThinkingConfigurations = config.thinkingConfigurations.trim()
+                val thinkingConfigurations =
+                        if (currentThinkingConfigurations.isEmpty() || currentThinkingConfigurations == "[]") {
+                            thinkingRulesForProvider(ApiProviderType.GITHUB_COPILOT.name)
+                        } else {
+                            config.thinkingConfigurations
+                        }
+                val thinkingOptionId =
+                        validThinkingOptionIdForModel(
+                                providerTypeId = config.apiProviderTypeId,
+                                modelName = config.modelName,
+                                thinkingConfigurations = thinkingConfigurations,
+                                thinkingOptionId = config.thinkingOptionId,
+                                apiEndpoint = config.apiEndpoint
+                        )
+                if (thinkingConfigurations == config.thinkingConfigurations &&
+                                thinkingOptionId == config.thinkingOptionId) {
+                    return@forEach
+                }
+                preferences[configKey] =
+                        json.encodeToString(
+                                config.copy(
+                                        thinkingConfigurations = thinkingConfigurations,
+                                        thinkingOptionId = thinkingOptionId
+                                )
+                        )
+            }
+        }
+
         private fun isDeepSeekProvider(providerTypeId: String): Boolean =
                 providerTypeId.equals(ApiProviderType.DEEPSEEK.name, ignoreCase = true)
 
@@ -397,10 +443,7 @@ class ModelConfigManager(
                 apiEndpoint: String = ""
         ): String =
                 if (current.apiProviderTypeId == providerTypeId) {
-                    val trimmed = current.thinkingConfigurations.trim()
-                    if (trimmed.isEmpty() || trimmed == "[]") {
-                        thinkingRulesForProvider(providerTypeId)
-                    } else if (isDeepSeekProvider(providerTypeId) && isDeepSeekResponsesEndpoint(apiEndpoint)) {
+                    if (isDeepSeekProvider(providerTypeId) && isDeepSeekResponsesEndpoint(apiEndpoint)) {
                         addDeepSeekResponsesThinkingRule(current.thinkingConfigurations)
                     } else {
                         current.thinkingConfigurations
@@ -417,10 +460,40 @@ class ModelConfigManager(
         ): String =
                 // Keep a model's choice while editing it; built-in defaults apply only on provider changes.
                 if (current.apiProviderTypeId == providerTypeId) {
-                    current.thinkingOptionId
+                    // 同一提供商下切换模型时，不同模型族的档位集合不同（如 GPT 有 xhigh、Claude 没有），
+                    // 原档位在新模型下不存在时发送请求会因找不到档位而抛异常，因此按新模型的档位校正。
+                    validThinkingOptionIdForModel(
+                            providerTypeId = providerTypeId,
+                            modelName = modelName,
+                            thinkingConfigurations = nextThinkingRulesForProvider(current, providerTypeId, apiEndpoint),
+                            thinkingOptionId = current.thinkingOptionId,
+                            apiEndpoint = apiEndpoint
+                    )
                 } else {
                     firstThinkingOptionIdForModel(providerTypeId, modelName, apiEndpoint)
                 }
+
+        /** 档位在该模型的映射中存在则保留，否则取该映射的第一个档位；不支持档位的映射返回空串。 */
+        internal fun validThinkingOptionIdForModel(
+                providerTypeId: String,
+                modelName: String,
+                thinkingConfigurations: String,
+                thinkingOptionId: String,
+                apiEndpoint: String = ""
+        ): String {
+                val mapping =
+                        ThinkingQualityMappingRegistry.resolve(
+                                providerTypeId,
+                                modelName,
+                                apiEndpoint,
+                                thinkingConfigurations
+                        )
+                return if (mapping.optionFor(thinkingOptionId) != null) {
+                    thinkingOptionId
+                } else {
+                    mapping.options.firstOrNull()?.id.orEmpty()
+                }
+        }
     }
 
     // Json解析器，支持宽松模式

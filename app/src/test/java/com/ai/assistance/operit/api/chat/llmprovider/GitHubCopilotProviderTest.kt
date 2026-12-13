@@ -4,6 +4,7 @@ import android.content.Context
 import com.ai.assistance.operit.core.chat.hooks.PromptTurn
 import com.ai.assistance.operit.data.api.GitHubCopilotAuthException
 import com.ai.assistance.operit.data.api.GitHubCopilotModel
+import com.ai.assistance.operit.data.collects.ModelThinkingConfigDefaults
 import com.ai.assistance.operit.data.model.ApiProviderType
 import com.ai.assistance.operit.data.model.ModelOption
 import com.ai.assistance.operit.data.model.ModelParameter
@@ -171,12 +172,13 @@ class GitHubCopilotProviderTest {
 
     @Test
     fun responsesThinkingConvertsReasoningEffortIntoResponsesReasoningObject() {
+        val copilotRules = ModelThinkingConfigDefaults.forProvider(ApiProviderType.GITHUB_COPILOT.name)
         val enabledJson = JSONObject("""{"model":"gpt-5.3-codex","input":[]}""")
         applyGitHubCopilotResponsesThinking(
             requestJson = enabledJson,
             modelName = "gpt-5.3-codex",
             apiEndpoint = "https://api.individual.githubcopilot.com/responses#",
-            thinkingConfigurations = "",
+            thinkingConfigurations = copilotRules,
             enableThinking = true,
             optionId = "xhigh",
         )
@@ -193,7 +195,7 @@ class GitHubCopilotProviderTest {
             requestJson = disabledJson,
             modelName = "gpt-5.3-codex",
             apiEndpoint = "https://api.individual.githubcopilot.com/responses#",
-            thinkingConfigurations = "",
+            thinkingConfigurations = copilotRules,
             enableThinking = false,
             optionId = "xhigh",
         )
