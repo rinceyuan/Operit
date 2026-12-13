@@ -218,6 +218,7 @@ object ActivityLifecycleManager : Application.ActivityLifecycleCallbacks {
         )
         if (isAppInForeground && startedActivityCount == 0) {
             isAppInForeground = false
+            AIForegroundService.onApplicationEnteredBackground(appContext)
             AppLifecycleHookPluginRegistry.dispatchAsync(
                 event = AppLifecycleEvent.APPLICATION_BACKGROUND,
                 params = AppLifecycleHookParams(context = appContext)

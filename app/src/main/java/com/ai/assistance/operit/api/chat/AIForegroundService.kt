@@ -137,6 +137,8 @@ class AIForegroundService : Service() {
             "com.ai.assistance.operit.action.START_OR_REFRESH_EXTERNAL_HTTP"
         private const val ACTION_STOP_EXTERNAL_HTTP =
             "com.ai.assistance.operit.action.STOP_EXTERNAL_HTTP"
+        private const val ACTION_APP_ENTERED_BACKGROUND =
+            "com.ai.assistance.operit.action.APP_ENTERED_BACKGROUND"
 
         @Volatile
         private var lastRequestedImeVisible: Boolean = false
@@ -417,6 +419,23 @@ class AIForegroundService : Service() {
                     "Failed to request floating fullscreen wake listening suspend: ${e.message}",
                     e
                 )
+            }
+        }
+
+        /**
+         * 应用全部界面退到后台时调用。空闲时的停止检查在应用可见期间会保留通知（便于查看任务完成状态），
+         * 退到后台后必须再检查一次，否则空闲的前台服务与通知会一直留在后台。
+         */
+        fun onApplicationEnteredBackground(context: Context) {
+            if (!isRunning.get()) return
+            val appContext = context.applicationContext
+            val intent = Intent(appContext, AIForegroundService::class.java).apply {
+                action = ACTION_APP_ENTERED_BACKGROUND
+            }
+            try {
+                appContext.startService(intent)
+            } catch (e: Exception) {
+                AppLogger.w(TAG, "Failed to notify AIForegroundService of background transition", e)
             }
         }
 
@@ -1146,6 +1165,12 @@ class AIForegroundService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        // 动作类 intent（外部 HTTP、麦克风前台、进入后台等）会提前 return，到不了下方设置标志的位置；
+        // 若不在此处标记，由它们启动的服务里 stopSelfIfIdle 会一直直接返回，服务与通知无法停止。
+        // 携带聊天状态的 intent 仍在更新忙碌状态之后再标记，避免并发的统计收集在两者之间误停服务。
+        if (intent?.hasExtra(EXTRA_STATE) != true) {
+            hasProcessedStartCommand = true
+        }
         if (intent?.action == ACTION_EXIT_APP) {
             isRunning.set(false)
             updateAiBusyState(false)
@@ -1229,6 +1254,11 @@ class AIForegroundService : Service() {
         if (intent?.action == ACTION_STOP_EXTERNAL_HTTP) {
             val configuredPort = runCatching { externalHttpPreferences.getPort() }.getOrNull()
             stopExternalHttpServer(portOverride = configuredPort, lastError = null)
+            stopSelfIfIdle(ignoreAppForeground = true)
+            return START_NOT_STICKY
+        }
+
+        if (intent?.action == ACTION_APP_ENTERED_BACKGROUND) {
             stopSelfIfIdle(ignoreAppForeground = true)
             return START_NOT_STICKY
         }
