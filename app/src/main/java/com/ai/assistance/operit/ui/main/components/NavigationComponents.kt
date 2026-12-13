@@ -61,10 +61,10 @@ fun CompactNavigationDrawerItem(
             modifier =
                     Modifier.fillMaxWidth()
                             .padding(
-                                    horizontal = 8.dp,
-                                    vertical = if (isLandscape) 2.dp else 3.dp
+                                    horizontal = if (isLandscape) 6.dp else 8.dp,
+                                    vertical = if (isLandscape) 1.5.dp else 3.dp
                             )
-                            .height(if (isLandscape) 34.dp else 38.dp)
+                            .height(if (isLandscape) 32.dp else 38.dp)
                             .liquidGlass(
                                     enabled = appearance.buttonLiquidGlassEnabled,
                                     shape = itemShape,
@@ -89,7 +89,9 @@ fun CompactNavigationDrawerItem(
             shape = itemShape
     ) {
         Row(
-                modifier = Modifier.fillMaxSize().padding(horizontal = 10.dp),
+                modifier = Modifier
+                        .fillMaxSize()
+                        .padding(horizontal = if (isLandscape) 8.dp else 10.dp),
                 verticalAlignment = Alignment.CenterVertically
         ) {
             Icon(
@@ -98,14 +100,16 @@ fun CompactNavigationDrawerItem(
                     tint =
                             if (selected) appearance.selectedContentColor
                             else appearance.itemColor,
-                    modifier = Modifier.size(if (isLandscape) 17.dp else 18.dp)
+                    modifier = Modifier.size(if (isLandscape) 16.dp else 18.dp)
             )
 
-            Spacer(modifier = Modifier.width(8.dp))
+            Spacer(modifier = Modifier.width(if (isLandscape) 6.dp else 8.dp))
 
             Text(
                     text = label,
-                    style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp),
+                    style = MaterialTheme.typography.bodyMedium.copy(
+                            fontSize = if (isLandscape) 12.sp else 13.sp
+                    ),
                     fontWeight = if (selected) FontWeight.Medium else FontWeight.Normal,
                     color =
                             if (selected) appearance.selectedContentColor
