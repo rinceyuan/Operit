@@ -52,6 +52,7 @@ import com.ai.assistance.operit.data.preferences.WakeWordPreferences
 import com.ai.assistance.operit.data.repository.WorkflowRepository
 import com.ai.assistance.operit.ui.main.MainActivity
 import com.ai.assistance.operit.util.WaifuMessageProcessor
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -1016,6 +1017,9 @@ class AIForegroundService : Service() {
                         hideRuntimeTaskViewEnabled = enabled
                         updateRuntimeTaskViewVisibility()
                     }
+            } catch (e: CancellationException) {
+                // 服务销毁时 serviceScope 被取消，属于正常结束，不能当作监听失败记录。
+                throw e
             } catch (e: Exception) {
                 AppLogger.e(TAG, "监听运行时任务视图隐藏设置失败: ${e.message}", e)
             }
@@ -1037,6 +1041,9 @@ class AIForegroundService : Service() {
                             stopSelfIfIdle(ignoreAppForeground = false)
                         }
                     }
+            } catch (e: CancellationException) {
+                // 服务销毁时 serviceScope 被取消，属于正常结束，不能当作监听失败记录。
+                throw e
             } catch (e: Exception) {
                 AppLogger.e(TAG, "监听后台保活设置失败: ${e.message}", e)
             }
@@ -1776,6 +1783,9 @@ class AIForegroundService : Service() {
                             lastSpeechWorkflowCheckAtMs = now
                             workflowRepository.triggerWorkflowsBySpeechEvent(text = text, isFinal = result.isFinal)
                         }
+                    } catch (e: CancellationException) {
+                        // collectLatest 收到新识别结果会取消本次处理；吞掉取消会让已取消的处理继续执行唤醒匹配。
+                        throw e
                     } catch (e: Exception) {
                         AppLogger.e(TAG, "Speech trigger processing failed: ${e.message}", e)
                     }
@@ -1839,6 +1849,9 @@ class AIForegroundService : Service() {
             serviceScope.launch {
                 try {
                     listener.runLoop()
+                } catch (e: CancellationException) {
+                    // 停止唤醒监听会取消该循环，属于正常结束，不能当作失败记录。
+                    throw e
                 } catch (e: Exception) {
                     AppLogger.e(TAG, "Personal wake loop failed: ${e.message}", e)
                 } finally {
