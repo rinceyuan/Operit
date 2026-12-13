@@ -34,6 +34,7 @@ import com.ai.assistance.operit.core.chat.hooks.PromptTurnKind
 import com.ai.assistance.operit.core.chat.hooks.toPromptTurns
 import com.ai.assistance.operit.data.model.FunctionType
 import com.ai.assistance.operit.data.model.ModelConfigSummary
+import com.ai.assistance.operit.data.model.forModel
 import com.ai.assistance.operit.data.model.getModelByIndex
 import com.ai.assistance.operit.data.model.getModelList
 import com.ai.assistance.operit.data.model.getValidModelIndex
@@ -483,7 +484,7 @@ fun FunctionConfigCard(
                                             // 根据 modelIndex 选择具体的模型
                                             val actualIndex = getValidModelIndex(fullConfig.modelName, currentModelIndex)
                                             val selectedModelName = getModelByIndex(fullConfig.modelName, actualIndex)
-                                            val configWithSelectedModel = fullConfig.copy(modelName = selectedModelName)
+                                            val configWithSelectedModel = fullConfig.forModel(selectedModelName)
 
                                             val service =
                                                     AIServiceFactory.createService(

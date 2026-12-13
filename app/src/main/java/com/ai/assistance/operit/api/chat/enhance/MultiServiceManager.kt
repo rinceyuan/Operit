@@ -10,6 +10,7 @@ import com.ai.assistance.operit.api.chat.llmprovider.RequestConcurrencyRegistry
 import com.ai.assistance.operit.data.model.FunctionType
 import com.ai.assistance.operit.data.model.ModelConfigData
 import com.ai.assistance.operit.data.model.ModelParameter
+import com.ai.assistance.operit.data.model.forModel
 import com.ai.assistance.operit.data.model.getModelByIndex
 import com.ai.assistance.operit.data.model.getValidModelIndex
 import com.ai.assistance.operit.data.preferences.FunctionalConfigManager
@@ -351,7 +352,7 @@ class MultiServiceManager(
         val selectedModelName = getModelByIndex(config.modelName, actualIndex)
         
         // 创建一个临时配置，使用选中的模型名称
-        val configWithSelectedModel = config.copy(modelName = selectedModelName)
+        val configWithSelectedModel = config.forModel(selectedModelName)
         
         AppLogger.d(TAG, "创建服务: 原始模型='${config.modelName}', 选中模型='$selectedModelName' (请求索引=$modelIndex, 实际索引=$actualIndex)")
 

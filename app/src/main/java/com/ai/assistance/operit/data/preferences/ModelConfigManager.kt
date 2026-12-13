@@ -21,6 +21,7 @@ import com.ai.assistance.operit.data.model.StandardModelParameters
 import com.ai.assistance.operit.data.model.SummarySectionOverride
 import com.ai.assistance.operit.data.model.ApiProviderType
 import com.ai.assistance.operit.data.model.ApiKeyInfo
+import com.ai.assistance.operit.data.model.getModelList
 import java.util.Locale
 import java.util.UUID
 import kotlinx.coroutines.flow.Flow
@@ -36,7 +37,7 @@ import org.json.JSONObject
 private val Context.modelConfigDataStore: DataStore<Preferences> by
         versionedPreferencesDataStore(
                 name = "model_configs",
-                currentVersion = 5,
+                currentVersion = 6,
         ) { appContext ->
             preferenceSchemaMigration { version, preferences ->
                 when (version) {
@@ -45,6 +46,7 @@ private val Context.modelConfigDataStore: DataStore<Preferences> by
                     2 -> ModelConfigManager.migratePreferencesFromVersionTwo(preferences)
                     3 -> ModelConfigManager.migratePreferencesFromVersionThree(preferences)
                     4 -> ModelConfigManager.migratePreferencesFromVersionFour(preferences)
+                    5 -> ModelConfigManager.migratePreferencesFromVersionFive(preferences)
                     else -> missingPreferencesSchemaMigration(version)
                 }
             }
@@ -317,8 +319,8 @@ class ModelConfigManager(
         }
 
         /**
-         * Version 4 之前 GitHub Copilot 没有内置思考规则，此前创建的 Copilot 配置保存的是空规则与空档位。
-         * 补写内置规则，并把档位校正为该配置当前模型的有效档位；否则开启思考时找不到档位而请求失败。
+         * Version 4 之前 GitHub Copilot 没有内置思考规则，此前创建的 Copilot 配置保存的是空规则。
+         * 补写内置规则；各模型的档位由 Version 5 迁移按模型校验。
          */
         internal fun migratePreferencesFromVersionFour(preferences: MutablePreferences) {
             val configIds = preferences[CONFIG_LIST_KEY]?.let { json.decodeFromString<List<String>>(it) }
@@ -333,31 +335,32 @@ class ModelConfigManager(
                 }
 
                 val currentThinkingConfigurations = config.thinkingConfigurations.trim()
-                val thinkingConfigurations =
-                        if (currentThinkingConfigurations.isEmpty() || currentThinkingConfigurations == "[]") {
-                            thinkingRulesForProvider(ApiProviderType.GITHUB_COPILOT.name)
-                        } else {
-                            config.thinkingConfigurations
-                        }
-                val thinkingOptionId =
-                        validThinkingOptionIdForModel(
-                                providerTypeId = config.apiProviderTypeId,
-                                modelName = config.modelName,
-                                thinkingConfigurations = thinkingConfigurations,
-                                thinkingOptionId = config.thinkingOptionId,
-                                apiEndpoint = config.apiEndpoint
-                        )
-                if (thinkingConfigurations == config.thinkingConfigurations &&
-                                thinkingOptionId == config.thinkingOptionId) {
+                if (currentThinkingConfigurations.isNotEmpty() && currentThinkingConfigurations != "[]") {
                     return@forEach
                 }
                 preferences[configKey] =
                         json.encodeToString(
                                 config.copy(
-                                        thinkingConfigurations = thinkingConfigurations,
-                                        thinkingOptionId = thinkingOptionId
+                                        thinkingConfigurations =
+                                                thinkingRulesForProvider(ApiProviderType.GITHUB_COPILOT.name)
                                 )
                         )
+            }
+        }
+
+        /**
+         * Version 5 之前整个配置共用一个 thinkingOptionId，多模型配置切换到档位集合不同的模型后会找不到档位。
+         * 改为按模型保存：把原档位作为每个模型的已选档位，再按各模型的映射校验。
+         */
+        internal fun migratePreferencesFromVersionFive(preferences: MutablePreferences) {
+            val configIds = preferences[CONFIG_LIST_KEY]?.let { json.decodeFromString<List<String>>(it) }
+                    ?: emptyList()
+
+            configIds.forEach { configId ->
+                val configKey = stringPreferencesKey("config_${configId}")
+                val configJson = preferences[configKey] ?: return@forEach
+                val config = json.decodeFromString<ModelConfigData>(configJson)
+                preferences[configKey] = json.encodeToString(seedThinkingOptionsFromLegacy(config))
             }
         }
 
@@ -452,26 +455,47 @@ class ModelConfigManager(
                     thinkingRulesForProvider(providerTypeId)
                 }
 
-        internal fun nextThinkingOptionIdForProvider(
+        /**
+         * 编辑配置时保留各模型已选的档位；更换提供商后旧档位不再适用，交给 [normalizeThinkingOptions]
+         * 按新提供商的规则为每个模型重新选定。
+         */
+        internal fun nextThinkingOptionIdsForProvider(
                 current: ModelConfigData,
-                providerTypeId: String,
-                modelName: String,
-                apiEndpoint: String = ""
-        ): String =
-                // Keep a model's choice while editing it; built-in defaults apply only on provider changes.
-                if (current.apiProviderTypeId == providerTypeId) {
-                    // 同一提供商下切换模型时，不同模型族的档位集合不同（如 GPT 有 xhigh、Claude 没有），
-                    // 原档位在新模型下不存在时发送请求会因找不到档位而抛异常，因此按新模型的档位校正。
-                    validThinkingOptionIdForModel(
-                            providerTypeId = providerTypeId,
-                            modelName = modelName,
-                            thinkingConfigurations = nextThinkingRulesForProvider(current, providerTypeId, apiEndpoint),
-                            thinkingOptionId = current.thinkingOptionId,
-                            apiEndpoint = apiEndpoint
-                    )
-                } else {
-                    firstThinkingOptionIdForModel(providerTypeId, modelName, apiEndpoint)
-                }
+                providerTypeId: String
+        ): Map<String, String> =
+                if (current.apiProviderTypeId == providerTypeId) current.thinkingOptionIds else emptyMap()
+
+        /**
+         * 为配置中的每个模型确定有效的思考档位：已选档位在该模型的映射中存在则保留，否则取该映射的第一个档位。
+         * 不同模型族的档位集合不同（如 GPT 有 xhigh、Gemini 没有），发送时按实际使用的模型取档位，
+         * 因此模型列表、规则、提供商或端点变化后都要重新校验，否则切换到某个模型后会因找不到档位而请求失败。
+         * [thinkingOptionId] 同步为第一个模型的档位，与单模型配置的含义保持一致。
+         */
+        internal fun normalizeThinkingOptions(
+                config: ModelConfigData,
+                selectedOptionIds: Map<String, String> = config.thinkingOptionIds
+        ): ModelConfigData {
+                val models = getModelList(config.modelName)
+                val optionIds =
+                        models.associateWith { model ->
+                            validThinkingOptionIdForModel(
+                                    providerTypeId = config.apiProviderTypeId,
+                                    modelName = model,
+                                    thinkingConfigurations = config.thinkingConfigurations,
+                                    thinkingOptionId = selectedOptionIds[model].orEmpty(),
+                                    apiEndpoint = config.apiEndpoint
+                            )
+                        }
+                val firstModelOptionId = models.firstOrNull()?.let { optionIds.getValue(it) }.orEmpty()
+                return config.copy(thinkingOptionIds = optionIds, thinkingOptionId = firstModelOptionId)
+        }
+
+        /** 旧版本数据只有整个配置共用的 thinkingOptionId：把它作为每个模型的已选档位，再按模型校验。 */
+        internal fun seedThinkingOptionsFromLegacy(config: ModelConfigData): ModelConfigData =
+                normalizeThinkingOptions(
+                        config,
+                        getModelList(config.modelName).associateWith { config.thinkingOptionId }
+                )
 
         /** 档位在该模型的映射中存在则保留，否则取该映射的第一个档位；不支持档位的映射返回空串。 */
         internal fun validThinkingOptionIdForModel(
@@ -559,11 +583,11 @@ class ModelConfigManager(
         return createFreshDefaultConfig(context)
     }
 
-    // 保存配置
+    // 保存配置（整体写入，模型、提供商或规则可能同时变化，需按模型重新校验思考档位）
     suspend fun saveModelConfig(config: ModelConfigData) {
         val configKey = stringPreferencesKey("config_${config.id}")
         configDataStore.edit { preferences ->
-            preferences[configKey] = json.encodeToString(config)
+            preferences[configKey] = json.encodeToString(normalizeThinkingOptions(config))
         }
     }
 
@@ -754,7 +778,7 @@ class ModelConfigManager(
             modelName: String
     ): ModelConfigData {
         return updateConfigInternal(configId) {
-            it.copy(apiKey = apiKey, apiEndpoint = apiEndpoint, modelName = modelName)
+            normalizeThinkingOptions(it.copy(apiKey = apiKey, apiEndpoint = apiEndpoint, modelName = modelName))
         }
     }
 
@@ -768,14 +792,16 @@ class ModelConfigManager(
             apiProviderTypeId: String = apiProviderType.name
     ): ModelConfigData {
         return updateConfigInternal(configId) {
-            it.copy(
-                    apiKey = apiKey,
-                    apiEndpoint = apiEndpoint,
-                    modelName = modelName,
-                    apiProviderType = apiProviderType,
-                    apiProviderTypeId = apiProviderTypeId,
-                    thinkingConfigurations = nextThinkingRulesForProvider(it, apiProviderTypeId, apiEndpoint),
-                    thinkingOptionId = nextThinkingOptionIdForProvider(it, apiProviderTypeId, modelName, apiEndpoint)
+            normalizeThinkingOptions(
+                    it.copy(
+                            apiKey = apiKey,
+                            apiEndpoint = apiEndpoint,
+                            modelName = modelName,
+                            apiProviderType = apiProviderType,
+                            apiProviderTypeId = apiProviderTypeId,
+                            thinkingConfigurations = nextThinkingRulesForProvider(it, apiProviderTypeId, apiEndpoint),
+                            thinkingOptionIds = nextThinkingOptionIdsForProvider(it, apiProviderTypeId)
+                    )
             )
         }
     }
@@ -792,16 +818,18 @@ class ModelConfigManager(
             mnnThreadCount: Int
     ): ModelConfigData {
         return updateConfigInternal(configId) {
-            it.copy(
-                    apiKey = apiKey,
-                    apiEndpoint = apiEndpoint,
-                    modelName = modelName,
-                    apiProviderType = apiProviderType,
-                    apiProviderTypeId = apiProviderTypeId,
-                    thinkingConfigurations = nextThinkingRulesForProvider(it, apiProviderTypeId, apiEndpoint),
-                    thinkingOptionId = nextThinkingOptionIdForProvider(it, apiProviderTypeId, modelName, apiEndpoint),
-                    mnnForwardType = mnnForwardType,
-                    mnnThreadCount = mnnThreadCount
+            normalizeThinkingOptions(
+                    it.copy(
+                            apiKey = apiKey,
+                            apiEndpoint = apiEndpoint,
+                            modelName = modelName,
+                            apiProviderType = apiProviderType,
+                            apiProviderTypeId = apiProviderTypeId,
+                            thinkingConfigurations = nextThinkingRulesForProvider(it, apiProviderTypeId, apiEndpoint),
+                            thinkingOptionIds = nextThinkingOptionIdsForProvider(it, apiProviderTypeId),
+                            mnnForwardType = mnnForwardType,
+                            mnnThreadCount = mnnThreadCount
+                    )
             )
         }
     }
@@ -828,40 +856,43 @@ class ModelConfigManager(
             enableToolCall: Boolean
     ): ModelConfigData {
         return updateConfigInternal(configId) {
-            it.copy(
-                    apiKey = apiKey,
-                    apiEndpoint = apiEndpoint,
-                    modelName = modelName,
-                    apiProviderType = apiProviderType,
-                    apiProviderTypeId = apiProviderTypeId,
-                    thinkingConfigurations = nextThinkingRulesForProvider(it, apiProviderTypeId, apiEndpoint),
-                    thinkingOptionId = nextThinkingOptionIdForProvider(it, apiProviderTypeId, modelName, apiEndpoint),
-                    mnnForwardType = mnnForwardType,
-                    mnnThreadCount = mnnThreadCount,
-                    llamaThreadCount = llamaThreadCount.coerceAtLeast(1),
-                    llamaContextSize = llamaContextSize.coerceAtLeast(1),
-                    llamaGpuLayers = llamaGpuLayers.coerceAtLeast(0),
-                    enableDirectImageProcessing = enableDirectImageProcessing,
-                    enableDirectAudioProcessing = enableDirectAudioProcessing,
-                    enableDirectVideoProcessing = enableDirectVideoProcessing,
-                    enableGoogleSearch = enableGoogleSearch,
-                    enableDeepSeekWebSearch = enableDeepSeekWebSearch,
-                    enableCodexWebSearch = enableCodexWebSearch,
-                    enableClaude1hPromptCache = enableClaude1hPromptCache,
-                    enableToolCall = enableToolCall
+            normalizeThinkingOptions(
+                    it.copy(
+                            apiKey = apiKey,
+                            apiEndpoint = apiEndpoint,
+                            modelName = modelName,
+                            apiProviderType = apiProviderType,
+                            apiProviderTypeId = apiProviderTypeId,
+                            thinkingConfigurations = nextThinkingRulesForProvider(it, apiProviderTypeId, apiEndpoint),
+                            thinkingOptionIds = nextThinkingOptionIdsForProvider(it, apiProviderTypeId),
+                            mnnForwardType = mnnForwardType,
+                            mnnThreadCount = mnnThreadCount,
+                            llamaThreadCount = llamaThreadCount.coerceAtLeast(1),
+                            llamaContextSize = llamaContextSize.coerceAtLeast(1),
+                            llamaGpuLayers = llamaGpuLayers.coerceAtLeast(0),
+                            enableDirectImageProcessing = enableDirectImageProcessing,
+                            enableDirectAudioProcessing = enableDirectAudioProcessing,
+                            enableDirectVideoProcessing = enableDirectVideoProcessing,
+                            enableGoogleSearch = enableGoogleSearch,
+                            enableDeepSeekWebSearch = enableDeepSeekWebSearch,
+                            enableCodexWebSearch = enableCodexWebSearch,
+                            enableClaude1hPromptCache = enableClaude1hPromptCache,
+                            enableToolCall = enableToolCall
+                    )
             )
         }
     }
 
     suspend fun updateThinkingConfigurations(configId: String, thinkingConfigurations: String): ModelConfigData {
         return updateConfigInternal(configId) {
-            it.copy(thinkingConfigurations = thinkingConfigurations)
+            normalizeThinkingOptions(it.copy(thinkingConfigurations = thinkingConfigurations))
         }
     }
 
-    suspend fun updateThinkingOptionId(configId: String, thinkingOptionId: String): ModelConfigData {
+    /** 为配置中的某个模型设置思考档位；[model] 是 modelName 逗号分隔后的单个模型名。 */
+    suspend fun updateThinkingOptionId(configId: String, model: String, thinkingOptionId: String): ModelConfigData {
         return updateConfigInternal(configId) {
-            it.copy(thinkingOptionId = thinkingOptionId.trim())
+            normalizeThinkingOptions(it, it.thinkingOptionIds + (model.trim() to thinkingOptionId.trim()))
         }
     }
 
@@ -1245,8 +1276,14 @@ class ModelConfigManager(
                     continue
                 }
                 
-                // 保存配置
-                saveConfigToDataStore(config)
+                // 旧版本导出的配置只有整个配置共用的 thinkingOptionId，按迁移同样的方式展开到每个模型
+                val importedConfig =
+                        if (config.thinkingOptionIds.isEmpty()) {
+                            seedThinkingOptionsFromLegacy(config)
+                        } else {
+                            normalizeThinkingOptions(config)
+                        }
+                saveConfigToDataStore(importedConfig)
                 
                 if (existingConfigIds.contains(config.id)) {
                     updatedCount++

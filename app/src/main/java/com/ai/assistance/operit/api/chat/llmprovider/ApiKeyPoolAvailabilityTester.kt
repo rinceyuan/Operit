@@ -4,6 +4,7 @@ import android.content.Context
 import com.ai.assistance.operit.data.model.ApiKeyAvailabilityStatus
 import com.ai.assistance.operit.data.model.ApiKeyInfo
 import com.ai.assistance.operit.data.model.ModelConfigData
+import com.ai.assistance.operit.data.model.forModel
 import com.ai.assistance.operit.data.model.getModelByIndex
 import com.ai.assistance.operit.data.preferences.ModelConfigManager
 import kotlinx.coroutines.CancellationException
@@ -182,9 +183,8 @@ class ApiKeyPoolAvailabilityTester(
     ): Boolean {
         return kotlin.runCatching {
             val modelNameToTest = getModelByIndex(baseConfig.modelName, 0)
-            val configForTest = baseConfig.copy(
+            val configForTest = baseConfig.forModel(modelNameToTest).copy(
                 apiKey = apiKey,
-                modelName = modelNameToTest,
                 useMultipleApiKeys = false,
                 apiKeyPool = emptyList()
             )

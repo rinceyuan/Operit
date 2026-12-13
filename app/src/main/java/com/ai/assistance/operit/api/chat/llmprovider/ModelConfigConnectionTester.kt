@@ -4,6 +4,7 @@ import android.content.Context
 import com.ai.assistance.operit.data.model.ModelConfigData
 import com.ai.assistance.operit.data.model.ToolParameterSchema
 import com.ai.assistance.operit.data.model.ToolPrompt
+import com.ai.assistance.operit.data.model.forModel
 import com.ai.assistance.operit.data.model.getModelByIndex
 import com.ai.assistance.operit.data.model.getValidModelIndex
 import com.ai.assistance.operit.data.preferences.ModelConfigManager
@@ -102,7 +103,7 @@ object ModelConfigConnectionTester {
     ): ModelConnectionTestReport {
         val actualModelIndex = getValidModelIndex(config.modelName, requestedModelIndex)
         val testedModelName = getModelByIndex(config.modelName, actualModelIndex)
-        val configForTest = config.copy(modelName = testedModelName)
+        val configForTest = config.forModel(testedModelName)
         val items = mutableListOf<ModelConnectionTestItem>()
 
         val service =

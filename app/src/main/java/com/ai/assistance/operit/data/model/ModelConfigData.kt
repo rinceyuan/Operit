@@ -137,8 +137,13 @@ data class ModelConfigData(
         // 当前模型配置的思考规则；内置适配规则由data.collects集中维护并在配置创建或供应商切换时写入
         val thinkingConfigurations: String = "[]",
 
-        // 当前模型配置选中的思考档位
+        // 选中的思考档位。已保存的配置中它等于第一个模型的档位；经 forModel 缩小到单个模型后，
+        // 它是该模型的档位，供提供商读取。旧版本数据只有此字段，迁移与导入时据此生成 thinkingOptionIds。
         val thinkingOptionId: String = "",
+
+        // 按模型保存的思考档位（键为 modelName 逗号分隔后的单个模型名）。不同模型族的档位集合不同，
+        // 多模型配置共用一个档位会在切换模型后找不到档位而请求失败。
+        val thinkingOptionIds: Map<String, String> = emptyMap(),
 
         // 自定义请求头JSON字符串
         val customHeaders: String = "{}",
@@ -215,6 +220,13 @@ data class ModelConfigSummary(
         val thinkingOptionId: String = "",
         val modelIndex: Int = 0 // 当modelName包含多个模型（逗号分隔）时，选择第几个模型（从0开始）
 )
+
+/** 该配置中指定模型选中的思考档位；模型不支持档位时为空串。 */
+fun ModelConfigData.thinkingOptionIdFor(model: String): String = thinkingOptionIds[model.trim()].orEmpty()
+
+/** 缩小为只使用其中一个模型的配置，思考档位取该模型自己的档位。 */
+fun ModelConfigData.forModel(model: String): ModelConfigData =
+        copy(modelName = model, thinkingOptionId = thinkingOptionIdFor(model))
 
 /** 从逗号分隔的模型名称字符串中根据索引获取具体模型 */
 fun getModelByIndex(modelName: String, index: Int): String {

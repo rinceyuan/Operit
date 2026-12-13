@@ -10,9 +10,13 @@ import com.ai.assistance.operit.data.model.CharacterCardChatModelBindingMode
 import com.ai.assistance.operit.data.model.FunctionType
 import com.ai.assistance.operit.data.model.ModelConfigData
 import com.ai.assistance.operit.data.model.ModelConfigDefaults
+import com.ai.assistance.operit.data.model.getModelByIndex
+import com.ai.assistance.operit.data.model.getValidModelIndex
+import com.ai.assistance.operit.data.model.thinkingOptionIdFor
 import com.ai.assistance.operit.data.preferences.ActivePromptManager
 import com.ai.assistance.operit.data.preferences.ApiPreferences
 import com.ai.assistance.operit.data.preferences.CharacterCardManager
+import com.ai.assistance.operit.data.preferences.FunctionConfigMapping
 import com.ai.assistance.operit.data.preferences.FunctionalConfigManager
 import com.ai.assistance.operit.data.preferences.ModelConfigManager
 import kotlinx.coroutines.CoroutineScope
@@ -224,9 +228,56 @@ class ApiConfigDelegate(
                     )
                 )
 
+    /**
+     * 聊天当前选中的模型索引：角色卡固定绑定配置时使用角色卡的索引，否则使用功能配置中 CHAT 的索引。
+     * 与 [effectiveChatConfigTarget] 判断角色卡锁定的条件一致。
+     */
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+    private val effectiveChatModelIndex: StateFlow<Int> =
+            activePromptManager.activePromptFlow
+                .flatMapLatest { prompt ->
+                    when (prompt) {
+                        is ActivePrompt.CharacterCard ->
+                            combine(
+                                characterCardManager.getCharacterCardFlow(prompt.id),
+                                functionalConfigManager.functionConfigMappingWithIndexFlow
+                            ) { card, mapping ->
+                                val lockedCard =
+                                    card?.takeIf {
+                                        CharacterCardChatModelBindingMode.normalize(
+                                            it.chatModelBindingMode
+                                        ) == CharacterCardChatModelBindingMode.FIXED_CONFIG &&
+                                            !it.chatModelConfigId.isNullOrBlank()
+                                    }
+                                if (lockedCard != null) {
+                                    lockedCard.chatModelIndex
+                                } else {
+                                    chatModelIndexOf(mapping)
+                                }
+                            }
+
+                        is ActivePrompt.CharacterGroup ->
+                            functionalConfigManager.functionConfigMappingWithIndexFlow.map(::chatModelIndexOf)
+                    }
+                }
+                .stateIn(configScope, kotlinx.coroutines.flow.SharingStarted.Eagerly, 0)
+
+    /** 功能配置中 CHAT 的模型索引；未配置时与 FunctionalConfigManager 一致，使用默认配置的第一个模型。 */
+    private fun chatModelIndexOf(mapping: Map<FunctionType, FunctionConfigMapping>): Int =
+            (mapping[FunctionType.CHAT] ?: FunctionConfigMapping()).modelIndex
+
+    /** 聊天实际发送时使用的单个模型名（多模型配置按索引选出其中一个）。 */
+    private val effectiveChatModelName: StateFlow<String> =
+            combine(effectiveChatConfig, effectiveChatModelIndex) { config, index ->
+                getModelByIndex(config.modelName, getValidModelIndex(config.modelName, index))
+            }
+                .stateIn(configScope, kotlinx.coroutines.flow.SharingStarted.Eagerly, "")
+
+    /** 当前聊天模型选中的思考档位；多模型配置中每个模型各自保存档位。 */
     val thinkingOptionId: StateFlow<String> =
-            effectiveChatConfig
-                .map { config -> config.thinkingOptionId }
+            combine(effectiveChatConfig, effectiveChatModelName) { config, model ->
+                config.thinkingOptionIdFor(model)
+            }
                 .stateIn(
                     configScope,
                     kotlinx.coroutines.flow.SharingStarted.Eagerly,
@@ -628,7 +679,11 @@ class ApiConfigDelegate(
 
     fun updateThinkingOptionId(optionId: String) {
         configScope.launch {
-            modelConfigManager.updateThinkingOptionId(effectiveChatConfigId.value, optionId)
+            modelConfigManager.updateThinkingOptionId(
+                effectiveChatConfigId.value,
+                effectiveChatModelName.value,
+                optionId
+            )
             val enhancedAiService =
                 withContext(Dispatchers.IO) {
                     EnhancedAIService.refreshServiceForFunction(context, FunctionType.CHAT)
