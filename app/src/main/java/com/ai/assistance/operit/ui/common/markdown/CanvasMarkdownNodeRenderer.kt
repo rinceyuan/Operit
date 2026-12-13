@@ -72,7 +72,7 @@ private const val MAX_CANVAS_HEIGHT_PX = 250_000f
 private const val MAX_COMPOSE_CONSTRAINT_HEIGHT_PX = 262_000f
 private const val TYPEWRITER_WINDOW_MS = 200
 private const val DEFAULT_CANVAS_LINE_SPACING_MULTIPLIER = 1.3f
-private const val DEFAULT_PARAGRAPH_BREAK_DP = 4f
+private const val DEFAULT_PARAGRAPH_BREAK_DP = 0f
 
 private const val FALLBACK_MAX_TEXT_CHARS = 20_000
 
@@ -147,26 +147,40 @@ private fun splitPlainTextParagraphs(content: CharSequence): List<CharSequence> 
     var index = 0
 
     while (index < rawText.length) {
-        if (rawText[index] != '\n') {
+        if (rawText[index] != '\n' && rawText[index] != '\r') {
             index++
             continue
         }
 
         val newlineRunStart = index
-        while (index < rawText.length && rawText[index] == '\n') {
-            index++
+        var newlineCount = 0
+        while (index < rawText.length) {
+            val ch = rawText[index]
+            if (ch == '\n') {
+                newlineCount++
+                index++
+            } else if (ch == '\r') {
+                if (index + 1 >= rawText.length || rawText[index + 1] != '\n') {
+                    newlineCount++
+                }
+                index++
+            } else if (ch == ' ' || ch == '\t') {
+                index++
+            } else {
+                break
+            }
         }
 
-        if (index - newlineRunStart >= 2) {
+        if (newlineCount >= 2) {
             if (newlineRunStart > paragraphStart) {
-                paragraphs += content.subSequence(paragraphStart, newlineRunStart)
+                paragraphs += content.subSequence(paragraphStart, newlineRunStart).trimAllPreservingSpans()
             }
             paragraphStart = index
         }
     }
 
     if (paragraphStart < content.length) {
-        paragraphs += content.subSequence(paragraphStart, content.length)
+        paragraphs += content.subSequence(paragraphStart, content.length).trimAllPreservingSpans()
     }
 
     return paragraphs.filter { it.isNotEmpty() }
@@ -528,6 +542,14 @@ private fun renderNodeContent(
     fillMaxWidth: Boolean,
     isLastNode: Boolean = false
 ) {
+    val textLayoutSettings = LocalAiMarkdownTextLayoutSettings.current
+    val blockBottomSpacing =
+        if (!isLastNode) {
+            (textLayoutSettings.paragraphSpacingDp.coerceAtLeast(0f) * 0.5f).dp
+        } else {
+            0.dp
+        }
+
     when (node.type) {
         // ========== 简单文本类型：使用单个大 Canvas 绘制 ==========
         MarkdownProcessorType.HEADER,
@@ -601,7 +623,7 @@ private fun renderNodeContent(
             EnhancedCodeBlock(
                 code = codeContent,
                 language = language,
-                modifier = Modifier.fillMaxWidth()
+                modifier = Modifier.fillMaxWidth().padding(bottom = blockBottomSpacing)
             )
         }
         
@@ -611,7 +633,7 @@ private fun renderNodeContent(
             EnhancedTableBlock(
                 tableContent = content,
                 textColor = textColor,
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier.fillMaxWidth().padding(bottom = blockBottomSpacing),
                 onLinkClick = onLinkClick,
             )
         }
@@ -619,7 +641,7 @@ private fun renderNodeContent(
         // ========== 引用块：使用 Canvas 绘制文本 + 边框 ==========
         MarkdownProcessorType.BLOCK_QUOTE -> {
             Surface(
-                modifier = Modifier.fillMaxWidth().padding(vertical = 1.dp),
+                modifier = Modifier.fillMaxWidth().padding(top = 1.dp, bottom = 1.dp + blockBottomSpacing),
                 color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.2f),
                 shape = RoundedCornerShape(4.dp)
             ) {
@@ -652,7 +674,7 @@ private fun renderNodeContent(
         // ========== 分隔线 ==========
         MarkdownProcessorType.HORIZONTAL_RULE -> {
             HorizontalDivider(
-                modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp),
+                modifier = Modifier.fillMaxWidth().padding(top = 2.dp, bottom = 2.dp + blockBottomSpacing),
                 thickness = 1.dp,
                 color = MaterialTheme.colorScheme.outline.copy(alpha = 0.5f)
             )
@@ -675,7 +697,7 @@ private fun renderNodeContent(
             if (isCompleteImageMarkdown(imageContent)) {
                 // 不使用 key()，让 Compose 根据位置自然识别组件
                 Box(
-                    modifier = Modifier.fillMaxWidth().padding(vertical = 1.dp)
+                    modifier = Modifier.fillMaxWidth().padding(top = 1.dp, bottom = 1.dp + blockBottomSpacing)
                 ) {
                     MarkdownImageRenderer(
                         imageMarkdown = imageContent,
@@ -691,7 +713,7 @@ private fun renderNodeContent(
                     fontSize = fontSizes.bodyMedium,
                     fontWeight = FontWeight.Normal,
                     density = density,
-                    modifier = Modifier.fillMaxWidth().padding(vertical = 0.dp)
+                    modifier = Modifier.fillMaxWidth().padding(bottom = blockBottomSpacing)
                 )
             }
         }
@@ -700,7 +722,7 @@ private fun renderNodeContent(
         MarkdownProcessorType.BLOCK_LATEX -> {
             val formulaTextSizePx = with(density) { fontSizes.bodyMedium.toPx() }
             Surface(
-                modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp),
+                modifier = Modifier.fillMaxWidth().padding(top = 2.dp, bottom = 2.dp + blockBottomSpacing),
                 color = Color.Transparent,
                 shape = RoundedCornerShape(4.dp)
             ) {
@@ -855,7 +877,8 @@ private fun UnifiedCanvasRenderer(
             isLastNode,
             node.children,
             textLayoutSettings.lineHeightMultiplier,
-            textLayoutSettings.letterSpacingSp
+            textLayoutSettings.letterSpacingSp,
+            textLayoutSettings.paragraphSpacingDp
         ) {
             calculateLayout(
                 node = node,
@@ -1256,18 +1279,19 @@ private fun calculateLayout(
                 else -> bodyMediumSize   // 原：titleSmallSize
             }
             
-            // 增大上下间距，提高可读性
+            val paragraphSpacingScale = (globalParagraphSpacingDp.coerceAtLeast(0f) / 12f).coerceIn(0f, 3f)
+            // 增大上下间距，提高可读性，并随全局段间距缩放
             val topPadding = when (level) {
                 1 -> 12f  // 原：8f
                 2 -> 10f  // 原：6f
                 3 -> 8f   // 原：4f
                 else -> 6f // 原：3f
-            } * density.density
+            } * paragraphSpacingScale * density.density
             
             val bottomPadding = when (level) {
                 1, 2 -> 4f  // 原：2f
                 else -> 2f  // 原：1f
-            }
+            } * paragraphSpacingScale
             val bottomPaddingPx = bottomPadding * density.density
             
             currentY += topPadding
@@ -1406,7 +1430,7 @@ private fun calculateLayout(
             
             // 最后一个节点不添加底部间距
             if (!isLastNode) {
-                currentY += 2f * density.density
+                currentY += with(density) { (globalParagraphSpacingDp.coerceAtLeast(0f) * 0.5f).dp.toPx() }
             }
         }
         
@@ -1494,7 +1518,7 @@ private fun calculateLayout(
             
             // 最后一个节点不添加底部间距
             if (!isLastNode) {
-                currentY += 2f * density.density
+                currentY += with(density) { (globalParagraphSpacingDp.coerceAtLeast(0f) * 0.5f).dp.toPx() }
             }
         }
         
@@ -1579,7 +1603,7 @@ private fun calculateLayout(
             
             // 最后一个节点不添加底部间距
             if (!isLastNode) {
-                currentY += 6f * density.density
+                currentY += paragraphBreakHeight + paragraphSpacingPx
             }
         }
 
