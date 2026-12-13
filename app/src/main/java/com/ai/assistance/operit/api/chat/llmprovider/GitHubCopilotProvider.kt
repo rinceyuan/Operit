@@ -10,7 +10,12 @@ import com.ai.assistance.operit.data.model.ModelConfigData
 import com.ai.assistance.operit.data.model.ModelOption
 import com.ai.assistance.operit.data.model.ModelParameter
 import com.ai.assistance.operit.data.model.ToolPrompt
+import com.ai.assistance.operit.data.stats.ProviderUsageSnapshot
 import com.ai.assistance.operit.util.ChatUtils
+import com.ai.assistance.operit.util.stream.Stream
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import okhttp3.Interceptor
 import okhttp3.OkHttpClient
 import okhttp3.RequestBody
@@ -238,14 +243,99 @@ internal fun applyGitHubCopilotResponsesThinking(
     requestJson.put("include", includeArray)
 }
 
-/** GitHub Copilot 提供商：按模型协议委托给 Chat Completions 或 Responses 实现。 */
-class GitHubCopilotProvider private constructor(
-    private val delegate: AIService,
-    private val authManager: GitHubCopilotAuthManager,
-) : AIService by delegate {
+/**
+ * GitHub Copilot 提供商：按模型协议委托给 Chat Completions 或 Responses 实现。
+ *
+ * 登录状态与模型目录在首次请求时才解析，而不是在构建服务时。服务对象会被后台任务
+ * （如长期记忆自动保存）提前构建；若构建时校验，未登录或尚未选择模型的配置会让后台
+ * 任务抛出异常并使整个应用崩溃，设备码登录也随之中断。推迟到请求时，错误随本次请求
+ * 返回给调用方。
+ */
+class GitHubCopilotProvider internal constructor(
+    modelId: String,
+    private val resolveRoute: () -> AIService,
+    private val fetchModels: suspend () -> Result<List<ModelOption>>,
+) : AIService {
+    private val routeMutex = Mutex()
 
-    override suspend fun getModelsList(context: Context): Result<List<ModelOption>> =
-        GitHubCopilotModelListFetcher.getModelsList(authManager)
+    @Volatile
+    private var route: AIService? = null
+
+    // 首次请求前没有路由：计数为 0，取消与释放无事可做。
+    override val inputTokenCount: Long get() = route?.inputTokenCount ?: 0L
+    override val cachedInputTokenCount: Long get() = route?.cachedInputTokenCount ?: 0L
+    override val outputTokenCount: Long get() = route?.outputTokenCount ?: 0L
+
+    // 统计按提供商归档；无论路由到 Chat 还是 Responses 协议，都归到 GitHub Copilot。
+    override val providerModel: String = "${ApiProviderType.GITHUB_COPILOT.name}:$modelId"
+
+    override fun resetTokenCounts() {
+        route?.resetTokenCounts()
+    }
+
+    override fun cancelStreaming() {
+        route?.cancelStreaming()
+    }
+
+    override fun release() {
+        route?.release()
+    }
+
+    override suspend fun getModelsList(context: Context): Result<List<ModelOption>> = fetchModels()
+
+    override suspend fun sendMessage(
+        context: Context,
+        chatHistory: List<PromptTurn>,
+        modelParameters: List<ModelParameter<*>>,
+        enableThinking: Boolean,
+        stream: Boolean,
+        availableTools: List<ToolPrompt>?,
+        preserveThinkInHistory: Boolean,
+        onTokensUpdated: suspend (input: Long, cachedInput: Long, output: Long) -> Unit,
+        onUsageReported: (suspend (ProviderUsageSnapshot, attempt: Int) -> Unit)?,
+        onNonFatalError: suspend (error: String) -> Unit,
+        enableRetry: Boolean,
+        recordTokenUsage: Boolean,
+        onUsageFinalized: (suspend (attempt: Int?) -> Unit)?,
+    ): Stream<String> = requireRoute().sendMessage(
+        context = context,
+        chatHistory = chatHistory,
+        modelParameters = modelParameters,
+        enableThinking = enableThinking,
+        stream = stream,
+        availableTools = availableTools,
+        preserveThinkInHistory = preserveThinkInHistory,
+        onTokensUpdated = onTokensUpdated,
+        onUsageReported = onUsageReported,
+        onNonFatalError = onNonFatalError,
+        enableRetry = enableRetry,
+        recordTokenUsage = recordTokenUsage,
+        onUsageFinalized = onUsageFinalized,
+    )
+
+    override suspend fun testConnection(context: Context): Result<String> {
+        // testConnection 约定以 Result 返回失败，未登录或模型不在目录中同样按失败返回。
+        val resolved = try {
+            requireRoute()
+        } catch (error: CancellationException) {
+            throw error
+        } catch (error: Exception) {
+            return Result.failure(error)
+        }
+        return resolved.testConnection(context)
+    }
+
+    override suspend fun calculateInputTokens(
+        chatHistory: List<PromptTurn>,
+        availableTools: List<ToolPrompt>?,
+    ): Long = requireRoute().calculateInputTokens(chatHistory, availableTools)
+
+    private suspend fun requireRoute(): AIService {
+        route?.let { return it }
+        return routeMutex.withLock {
+            route ?: resolveRoute().also { route = it }
+        }
+    }
 
     companion object {
         fun create(
@@ -257,8 +347,34 @@ class GitHubCopilotProvider private constructor(
             enableToolCall: Boolean,
         ): AIService {
             val authManager = GitHubCopilotAuthManager.getInstance(context)
-            val state = authManager.requireState()
             val modelId = config.modelName.trim()
+            return GitHubCopilotProvider(
+                modelId = modelId,
+                resolveRoute = {
+                    buildRoute(
+                        authManager = authManager,
+                        modelId = modelId,
+                        config = config,
+                        client = client,
+                        customHeaders = customHeaders,
+                        enableDirectImageProcessing = enableDirectImageProcessing,
+                        enableToolCall = enableToolCall,
+                    )
+                },
+                fetchModels = { GitHubCopilotModelListFetcher.getModelsList(authManager) },
+            )
+        }
+
+        private fun buildRoute(
+            authManager: GitHubCopilotAuthManager,
+            modelId: String,
+            config: ModelConfigData,
+            client: OkHttpClient,
+            customHeaders: Map<String, String>,
+            enableDirectImageProcessing: Boolean,
+            enableToolCall: Boolean,
+        ): AIService {
+            val state = authManager.requireState()
             val model = authManager.findModel(modelId)
                 ?: throw IllegalArgumentException(
                     "GitHub Copilot model is not in the model catalog: $modelId. " +
@@ -273,7 +389,7 @@ class GitHubCopilotProvider private constructor(
             // 模型目录声明不支持的能力不向接口发送，避免 400。
             val supportsVision = enableDirectImageProcessing && model.supportsVision
             val toolCall = enableToolCall && model.supportsToolCalls
-            val routed: AIService = when (protocol) {
+            return when (protocol) {
                 ApiProviderType.OPENAI_RESPONSES_GENERIC -> GitHubCopilotResponsesProvider(
                     endpoint, tokenProvider, model.id, copilotClient, customHeaders,
                     supportsVision, toolCall, config.thinkingConfigurations, config.thinkingOptionId,
@@ -283,7 +399,6 @@ class GitHubCopilotProvider private constructor(
                     supportsVision, toolCall, config.thinkingConfigurations, config.thinkingOptionId,
                 )
             }
-            return GitHubCopilotProvider(routed, authManager)
         }
     }
 }
