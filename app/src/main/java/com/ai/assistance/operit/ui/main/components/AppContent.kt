@@ -192,20 +192,18 @@ fun AppContent(
     // Get AppBar content color settings
     val forceAppBarContentColor = themeSnapshot.forceAppBarContentColor
     val appBarContentColorMode = themeSnapshot.appBarContentColorMode
-    val useOpaqueCustomAppBar =
-            !toolbarTransparent && useCustomAppBarColor && customAppBarColor != null
 
     val appBarContentColor =
             if (forceAppBarContentColor) {
                 when (appBarContentColorMode) {
                     UserPreferencesManager.APP_BAR_CONTENT_COLOR_MODE_LIGHT -> Color.White
                     UserPreferencesManager.APP_BAR_CONTENT_COLOR_MODE_DARK -> Color.Black
-                    else -> if (useOpaqueCustomAppBar) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface
+                    else -> if (toolbarTransparent) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onPrimary
                 }
-            } else if (useOpaqueCustomAppBar) {
-                MaterialTheme.colorScheme.onPrimary
-            } else {
+            } else if (toolbarTransparent) {
                 MaterialTheme.colorScheme.onSurface
+            } else {
+                MaterialTheme.colorScheme.onPrimary
             }
 
     // 获取聊天历史管理器
@@ -376,10 +374,10 @@ fun AppContent(
                     colors =
                     TopAppBarDefaults.topAppBarColors(
                         containerColor =
-                        if (useOpaqueCustomAppBar) {
-                            Color(customAppBarColor!!)
-                        } else {
-                            Color.Transparent
+                        when {
+                            toolbarTransparent -> Color.Transparent
+                            useCustomAppBarColor && customAppBarColor != null -> Color(customAppBarColor)
+                            else -> MaterialTheme.colorScheme.primary
                         },
                         titleContentColor = appBarContentColor,
                         navigationIconContentColor = appBarContentColor,

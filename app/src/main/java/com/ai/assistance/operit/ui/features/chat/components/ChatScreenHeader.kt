@@ -148,7 +148,10 @@ fun ChatScreenHeader(
             modifier =
                     modifier
                             .fillMaxWidth()
-                            .background(Color.Transparent)
+                            .background(
+                                    if (chatHeaderTransparent) Color.Transparent
+                                    else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.2f)
+                            )
                             .padding(horizontal = 8.dp, vertical = 2.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp)
