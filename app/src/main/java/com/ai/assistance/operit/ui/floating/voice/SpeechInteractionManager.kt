@@ -86,6 +86,9 @@ class SpeechInteractionManager(
     }
 
     private fun resetState() {
+        if (isRecording) {
+            AIForegroundService.onMicrophoneSessionEnded(context)
+        }
         isRecording = false
         isProcessingSpeech = false
         userMessage = ""
@@ -139,7 +142,7 @@ class SpeechInteractionManager(
         coroutineScope.launch {
             try {
                 try {
-                    AIForegroundService.ensureMicrophoneForeground(context, forceStart = true)
+                    AIForegroundService.onMicrophoneSessionStarted(context)
                 } catch (e: Exception) {
                     AppLogger.w(TAG, "Failed to request microphone foreground", e)
                 }
@@ -172,12 +175,14 @@ class SpeechInteractionManager(
                 if (!ok) {
                     isRecording = false
                     isProcessingSpeech = false
+                    AIForegroundService.onMicrophoneSessionEnded(context)
                     onStateChange(context.getString(R.string.floating_hold_microphone))
                     onStartFailure?.invoke(context.getString(R.string.floating_start_recording_failed))
                 }
             } catch (e: Exception) {
                 isRecording = false
                 isProcessingSpeech = false
+                AIForegroundService.onMicrophoneSessionEnded(context)
                 onStateChange(context.getString(R.string.floating_hold_microphone))
                 onStartFailure?.invoke(e.message ?: context.getString(R.string.floating_start_recording_failed))
             }
@@ -193,6 +198,7 @@ class SpeechInteractionManager(
         if (!isRecording) return
         
         isRecording = false
+        AIForegroundService.onMicrophoneSessionEnded(context)
         silenceTimeoutJob?.cancel()
 
         coroutineScope.launch {

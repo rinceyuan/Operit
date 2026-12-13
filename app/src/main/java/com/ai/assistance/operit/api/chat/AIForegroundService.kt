@@ -140,9 +140,15 @@ class AIForegroundService : Service() {
             "com.ai.assistance.operit.action.STOP_EXTERNAL_HTTP"
         private const val ACTION_APP_ENTERED_BACKGROUND =
             "com.ai.assistance.operit.action.APP_ENTERED_BACKGROUND"
+        private const val ACTION_MICROPHONE_SESSION_ENDED =
+            "com.ai.assistance.operit.action.MICROPHONE_SESSION_ENDED"
 
         @Volatile
         private var lastRequestedImeVisible: Boolean = false
+
+        // 悬浮窗语音输入录音期间为 true：服务需保持麦克风类型前台，空闲检查不能停止服务。
+        @Volatile
+        private var microphoneSessionActive: Boolean = false
 
         // 静态标志，用于从外部检查服务是否正在运行
         val isRunning = java.util.concurrent.atomic.AtomicBoolean(false)
@@ -437,6 +443,30 @@ class AIForegroundService : Service() {
                 appContext.startService(intent)
             } catch (e: Exception) {
                 AppLogger.w(TAG, "Failed to notify AIForegroundService of background transition", e)
+            }
+        }
+
+        /**
+         * 悬浮窗语音输入开始录音。录音期间把服务提升为麦克风类型前台；若不标记为一项职责，
+         * 由此启动的服务会在提升前被空闲检查立即停止，应用退到后台后录音会被系统静音。
+         */
+        fun onMicrophoneSessionStarted(context: Context) {
+            microphoneSessionActive = true
+            ensureMicrophoneForeground(context, forceStart = true)
+        }
+
+        /** 悬浮窗语音输入结束录音：清除录音职责并让服务重新做空闲检查。 */
+        fun onMicrophoneSessionEnded(context: Context) {
+            microphoneSessionActive = false
+            if (!isRunning.get()) return
+            val appContext = context.applicationContext
+            val intent = Intent(appContext, AIForegroundService::class.java).apply {
+                action = ACTION_MICROPHONE_SESSION_ENDED
+            }
+            try {
+                appContext.startService(intent)
+            } catch (e: Exception) {
+                AppLogger.w(TAG, "Failed to notify AIForegroundService of microphone session end", e)
             }
         }
 
@@ -956,7 +986,14 @@ class AIForegroundService : Service() {
         val hasActiveChat =
             chatRuntimeHolder.activeConversationCount.value > 0 ||
                 processingState is InputProcessingState.Summarizing
-        if (isAiBusy || hasActiveChat || alwaysListeningEnabled || keepAliveEnabled || externalHttpEnabled) {
+        if (
+            isAiBusy ||
+                hasActiveChat ||
+                alwaysListeningEnabled ||
+                keepAliveEnabled ||
+                externalHttpEnabled ||
+                microphoneSessionActive
+        ) {
             return
         }
         if (!ignoreAppForeground && ActivityLifecycleManager.getCurrentActivity() != null) {
@@ -1267,6 +1304,11 @@ class AIForegroundService : Service() {
 
         if (intent?.action == ACTION_APP_ENTERED_BACKGROUND) {
             stopSelfIfIdle(ignoreAppForeground = true)
+            return START_NOT_STICKY
+        }
+
+        if (intent?.action == ACTION_MICROPHONE_SESSION_ENDED) {
+            stopSelfIfIdle(ignoreAppForeground = false)
             return START_NOT_STICKY
         }
 
