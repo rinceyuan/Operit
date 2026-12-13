@@ -142,7 +142,7 @@ fun ChatScreenContent(
         onShowCharacterSelectorChange: (Boolean) -> Unit,
         onSwitchCharacter: (CharacterSelectorTarget) -> Unit,
         onOpenCharacterSettings: () -> Unit,
-        chatAreaHorizontalPadding: Float = 16f,
+        chatAreaHorizontalPadding: Float = 6f,
         bubbleUserImageStyle: BubbleImageStyleConfig? = null,
         bubbleAiImageStyle: BubbleImageStyleConfig? = null,
         bubbleUserRoundedCornersEnabled: Boolean = true,

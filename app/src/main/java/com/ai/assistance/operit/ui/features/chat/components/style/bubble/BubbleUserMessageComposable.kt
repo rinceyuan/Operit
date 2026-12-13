@@ -172,7 +172,7 @@ fun BubbleUserMessageComposable(
     }
     val resolvedDisplayName = if (isProxySender) proxySenderName else globalUserName
     val shouldShowResolvedName = !isHiddenPlaceholder && if (isProxySender) true else showUserName
-    val shouldShowAvatar = !isHiddenPlaceholder && bubbleShowAvatar && (!avatarUri.isNullOrEmpty() || isProxySender)
+    val shouldShowAvatar = !isHiddenPlaceholder && bubbleShowAvatar
 
     // 添加状态控制内容预览
     val showContentPreview = remember { mutableStateOf(false) }

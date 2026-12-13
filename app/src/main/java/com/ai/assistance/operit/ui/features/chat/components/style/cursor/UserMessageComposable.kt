@@ -140,7 +140,7 @@ fun UserMessageComposable(
 
     Column(modifier = Modifier
         .fillMaxWidth()
-        .padding(horizontal = 4.dp, vertical = if (isHiddenPlaceholder) 0.dp else 4.dp)) {
+        .padding(horizontal = 0.dp, vertical = if (isHiddenPlaceholder) 0.dp else 4.dp)) {
         // Display reply info above attachments if present
         replyInfo?.let { reply ->
             Surface(

@@ -363,6 +363,7 @@ fun AgentChatInputSection(
     val configSummaries by
             modelConfigManager.configSummariesFlow.collectAsState(initial = emptyList())
     val activeProfileId by userPreferencesManager.activeMemorySpaceIdFlow.collectAsState(initial = "default")
+    val chatSettingsButtonEndPadding by userPreferencesManager.chatSettingsButtonEndPadding.collectAsState(initial = 2f)
     var preferenceProfiles by remember { mutableStateOf<List<MemorySpace>>(emptyList()) }
     val currentConfigMapping =
         configMappingWithIndex[FunctionType.CHAT]
@@ -933,7 +934,10 @@ fun AgentChatInputSection(
                         Box(
                             modifier =
                                 Modifier
-                                    .padding(start = 6.dp)
+                                    .padding(
+                                        start = 6.dp,
+                                        end = chatSettingsButtonEndPadding.coerceAtLeast(0f).dp,
+                                    )
                                     .size(34.dp)
                                     .clickable(
                                         enabled = true,
@@ -960,7 +964,7 @@ fun AgentChatInputSection(
                         Box(
                             modifier =
                                 Modifier
-                                    .padding(start = 8.dp)
+                                    .padding(start = 6.dp)
                                     .size(36.dp)
                                     .clickable(
                                         enabled = true,
@@ -1233,7 +1237,10 @@ fun AgentChatInputSection(
                                 Box(
                                     modifier =
                                         Modifier
-                                            .padding(start = 6.dp)
+                                            .padding(
+                                                start = 6.dp,
+                                                end = chatSettingsButtonEndPadding.coerceAtLeast(0f).dp,
+                                            )
                                             .size(34.dp)
                                             .clickable(
                                                 enabled = true,
@@ -1260,7 +1267,7 @@ fun AgentChatInputSection(
                                 Box(
                                     modifier =
                                         Modifier
-                                            .padding(start = 8.dp)
+                                            .padding(start = 6.dp)
                                             .size(36.dp)
                                             .clickable(
                                                 enabled = true,

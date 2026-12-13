@@ -68,7 +68,7 @@ fun LayoutAdjustmentSettingsScreen(
     val scope = rememberCoroutineScope()
 
     val chatSettingsButtonEndPadding by userPreferences.chatSettingsButtonEndPadding.collectAsState(initial = 2f)
-    val chatAreaHorizontalPadding by userPreferences.chatAreaHorizontalPadding.collectAsState(initial = 16f)
+    val chatAreaHorizontalPadding by userPreferences.chatAreaHorizontalPadding.collectAsState(initial = 6f)
     val aiMarkdownLineHeightMultiplier by userPreferences.aiMarkdownLineHeightMultiplier.collectAsState(initial = 1f)
     val aiMarkdownLetterSpacing by userPreferences.aiMarkdownLetterSpacing.collectAsState(initial = 0f)
     val aiMarkdownParagraphSpacing by userPreferences.aiMarkdownParagraphSpacing.collectAsState(initial = 12f)
@@ -120,7 +120,7 @@ fun LayoutAdjustmentSettingsScreen(
                             userPreferences.saveChatAreaHorizontalPadding(newValue)
                         }
                     },
-                    defaultValue = 16f,
+                    defaultValue = 6f,
                     unitLabel = "dp",
                     backgroundColor = itemBackgroundColor
                 )
@@ -282,7 +282,9 @@ private fun CompactEditableFloatSettingItem(
     var isError by remember { mutableStateOf(false) }
 
     LaunchedEffect(currentValue) {
-        textValue = decimalFormat.format(currentValue)
+        if (textValue.toFloatOrNull() != currentValue) {
+            textValue = decimalFormat.format(currentValue)
+        }
         isError = false
     }
 
@@ -339,7 +341,11 @@ private fun CompactEditableFloatSettingItem(
                     onValueChange = { newValue ->
                         textValue = newValue
                         val floatValue = newValue.toFloatOrNull()
-                        isError = newValue.isNotBlank() && (floatValue == null || floatValue !in valueRange)
+                        val valid = floatValue != null && floatValue in valueRange
+                        isError = newValue.isNotBlank() && !valid
+                        if (valid && floatValue != null && floatValue != currentValue) {
+                            onSave(floatValue)
+                        }
                     },
                     modifier = Modifier
                         .width(64.dp)

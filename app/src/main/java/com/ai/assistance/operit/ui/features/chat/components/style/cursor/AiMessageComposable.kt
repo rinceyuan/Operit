@@ -129,7 +129,7 @@ fun AiMessageComposable(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(start = 6.dp, end = 6.dp, bottom = 6.dp),
+                .padding(bottom = 6.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
@@ -142,13 +142,8 @@ fun AiMessageComposable(
             
             // 右侧：详细信息（角色名、模型信息）
             val detailText = buildString {
-                // 根据用户设置显示角色名称（忽略默认重复的“全能助手”/“Operit”）
-                if (
-                    showRoleName &&
-                        message.roleName.isNotEmpty() &&
-                        message.roleName != "全能助手" &&
-                        !message.roleName.equals("Operit", ignoreCase = true)
-                ) {
+                // 根据用户设置显示角色名称
+                if (showRoleName && message.roleName.isNotEmpty()) {
                     append(message.roleName)
                 }
                 
@@ -195,7 +190,7 @@ fun AiMessageComposable(
                     xmlRenderer = xmlRenderer,
                     nodeGrouper = nodeGrouper,
                     enableDialogs = enableDialogs,
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 6.dp),
+                    modifier = Modifier.fillMaxWidth(),
                     state = rendererState,
                 )
             } else {
@@ -209,7 +204,7 @@ fun AiMessageComposable(
                     xmlRenderer = xmlRenderer,
                     nodeGrouper = nodeGrouper,
                     enableDialogs = enableDialogs,
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 6.dp),
+                    modifier = Modifier.fillMaxWidth(),
                     state = rendererState,
                 )
             }

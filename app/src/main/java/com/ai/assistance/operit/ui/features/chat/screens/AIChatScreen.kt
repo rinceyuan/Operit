@@ -247,7 +247,7 @@ val actualViewModel: ChatViewModel = viewModel ?: viewModel { ChatViewModel(cont
     val bubbleAiContentPaddingLeft = themeSnapshot.bubbleAiContentPaddingLeft
     val bubbleAiContentPaddingRight = themeSnapshot.bubbleAiContentPaddingRight
     // Collect chat area horizontal padding from preferences
-    val chatAreaHorizontalPadding by preferencesManager.chatAreaHorizontalPadding.collectAsState(initial = 16f)
+    val chatAreaHorizontalPadding by preferencesManager.chatAreaHorizontalPadding.collectAsState(initial = 6f)
 
     // 添加编辑按钮和编辑状态
     val editingMessageIndex = remember { mutableStateOf<Int?>(null) }

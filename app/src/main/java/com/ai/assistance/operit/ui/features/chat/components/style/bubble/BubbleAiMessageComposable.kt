@@ -145,17 +145,7 @@ fun BubbleAiMessageComposable(
             CircleShape
         }
     }
-    val roleNameText =
-        if (
-            showRoleName &&
-                message.roleName.isNotEmpty() &&
-                message.roleName != "全能助手" &&
-                !message.roleName.equals("Operit", ignoreCase = true)
-        ) {
-            message.roleName
-        } else {
-            ""
-        }
+    val roleNameText = if (showRoleName && message.roleName.isNotEmpty()) message.roleName else ""
     val metadataText = buildString {
         if (showModelName && message.modelName.isNotEmpty()) {
             append(message.modelName)
@@ -232,7 +222,8 @@ fun BubbleAiMessageComposable(
             null
         }
     }
-    val shouldUseExpandedBubbleLayout = true
+    val shouldUseExpandedBubbleLayout =
+        rendererState.renderNodes.any { node -> node.type in ExpandedBubbleLayoutNodeTypes }
     val sizeTrackingModifier =
         if (isHidden) {
             Modifier
@@ -275,10 +266,10 @@ fun BubbleAiMessageComposable(
 
     MaterialTheme(typography = bubbleTypography) {
         ProvideAiMarkdownTextLayoutSettings {
-        if (bubbleWideLayoutEnabled || shouldUseExpandedBubbleLayout) {
-        val headerVisible = roleNameText.isNotEmpty() || metadataText.isNotEmpty()
+        if (bubbleWideLayoutEnabled) {
+        val headerVisible = bubbleShowAvatar || roleNameText.isNotEmpty() || metadataText.isNotEmpty()
         val avatarModifier = Modifier
-            .size(22.dp)
+            .size(32.dp)
             .clip(avatarShape)
             .combinedClickable(
                 onClick = {},
@@ -294,9 +285,9 @@ fun BubbleAiMessageComposable(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(
-                    start = 2.dp,
+                    start = if (bubbleShowAvatar) 0.dp else 8.dp,
                     top = 4.dp,
-                    end = 2.dp,
+                    end = 0.dp,
                     bottom = 4.dp,
                 )
                 .then(sizeTrackingModifier)
